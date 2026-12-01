@@ -9,6 +9,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import { feedback } from '@/services/feedback';
 import { app, useApp, type ThemeName } from '@/store';
+import { useAccount } from '@/store/account';
 import { space, THEME_LABELS } from '@/theme';
 import { plural } from '@/utils/format';
 
@@ -18,13 +19,14 @@ export default function SettingsScreen() {
   const settings = useApp((state) => state.settings);
   const matchCount = useApp((state) => state.matches.length);
   const profileCount = useApp((state) => state.profiles.length);
+  const user = useAccount((state) => state.user);
   const confirm = useConfirm();
   const toast = useToast();
 
   const clearAll = async () => {
     const confirmed = await confirm({
       title: 'Delete all data?',
-      message: `This removes ${plural(matchCount, 'match', 'matches')} and ${plural(profileCount, 'player')} from this device, including any match in progress. It cannot be undone.`,
+      message: `This removes ${plural(matchCount, 'match', 'matches')} and ${plural(profileCount, 'player')} from ${user ? 'your account, on every device,' : 'this device,'} including any match in progress. It cannot be undone.`,
       confirmLabel: 'Delete everything',
       destructive: true,
     });
@@ -109,9 +111,15 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <SectionTitle>Your data</SectionTitle>
         <Card style={styles.card}>
+          {user ? (
+            <>
+              <ListRow icon="user" title={user.name} description={user.email} onPress={() => router.push('/account')} showChevron testID="settings-account" />
+              <Divider />
+            </>
+          ) : null}
           <ListRow
             icon="save"
-            title="Stored on this device only"
+            title={user ? 'Backed up to your account' : 'Stored on this device only'}
             description={`${plural(matchCount, 'match', 'matches')} and ${plural(profileCount, 'player')}. Saved automatically after every action.`}
           />
           <Divider />
@@ -121,7 +129,7 @@ export default function SettingsScreen() {
 
       <AppText variant="caption" tone="muted" center>
         Snooker Scoreboard {Constants.expoConfig?.version ?? '1.0.0'}
-        {'\n'}Free to use. No account, no adverts, no subscription.
+        {'\n'}Free to use. No adverts, no subscription.
       </AppText>
     </Screen>
   );

@@ -1,7 +1,7 @@
 # Snooker Scoreboard
 
 A free, offline snooker scoring app for **2 to 10 players**, for Android and iPhone.
-No account, no adverts, no subscription. Built with React Native (Expo SDK 58) and TypeScript,
+No adverts, no subscription, and accounts are optional. Built with React Native (Expo SDK 58) and TypeScript,
 from a single codebase that also produces an installable web app.
 
 - **Two players** use the official international rules (15 reds, 147 on the table).
@@ -112,6 +112,27 @@ Apple does not allow apps to be installed from a file the way Android does, so t
 Before publishing to a store, change `ios.bundleIdentifier` and `android.package` in `app.json`
 to an identifier you own.
 
+## Accounts (optional)
+
+With a free [Supabase](https://supabase.com) project, people sign up with a name, email and password, and
+their matches are backed up and follow them to any phone. Without it the app works with no accounts.
+
+1. Connect a project (signs in to Supabase in the browser; writes `.env.local`, which is not stored in git):
+
+   ```bash
+   npx eas-cli@latest integrations:supabase:connect
+   ```
+
+2. In the Supabase dashboard, open **SQL Editor**, paste in `supabase/schema.sql` and press **Run**.
+3. Set up custom SMTP in Supabase, so confirmation emails reach everyone (its built-in email only reaches
+   members of your own Supabase team). A Gmail account works: host `smtp.gmail.com`, port 587 (or 465), with a
+   Google *app password*. Leave **Confirm email** on.
+   Under **Authentication > URL Configuration**, set the Site URL to the web app's address and add it
+   (and `http://localhost:8081/**` for testing) to the redirect URLs.
+4. Rebuild the app. Sign-ups are listed under **Authentication > Users**.
+
+Never put the Supabase *secret* key or database password in the app.
+
 ## Check it
 
 ```bash
@@ -126,7 +147,7 @@ npm run typecheck
 npm run lint
 ```
 
-`npm test` runs 204 automated tests of the rules engine and the save/resume layer.
+`npm test` runs 214 automated tests of the rules engine and the save/resume layer.
 See [TESTING.md](TESTING.md) for what is covered and the results.
 
 ## Project structure

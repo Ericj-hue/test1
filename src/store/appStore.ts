@@ -10,7 +10,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { FrameEvent } from '../engine';
 import { makeId as defaultMakeId } from '../utils/id';
 import * as logic from './logic';
-import { createPersister, loadAppData, type KeyValueStorage } from './persistence';
+import { createPersister, loadAppData, type KeyValueStorage, type Persister } from './persistence';
 import { EMPTY_DATA, type AppData, type NewMatchInput, type PlayerProfile, type Settings } from './types';
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -22,6 +22,10 @@ export interface AppStore extends AppData {
   storageError: string | null;
 
   hydrate(): Promise<void>;
+  /** Saves to (and loads from) a different place: another account, or none. */
+  switchStorage(storage: KeyValueStorage): Promise<void>;
+  /** Reads the saved data again, after it was changed by online sync. */
+  reload(): Promise<void>;
   /** Resolves when every pending save has been written. */
   flush(): Promise<void>;
 
@@ -58,9 +62,12 @@ export interface StoreOptions {
   makeId?: (prefix?: string) => string;
 }
 
-export function createAppStore(storage: KeyValueStorage, options: StoreOptions = {}): StoreApi<AppStore> {
+export function createAppStore(initialStorage: KeyValueStorage, options: StoreOptions = {}): StoreApi<AppStore> {
   const now = options.now ?? Date.now;
   const makeId = options.makeId ?? defaultMakeId;
+  let storage = initialStorage;
+  let persister: Persister;
+  let saving = false;
 
   const store = createStore<AppStore>()((set, get) => {
     /** Runs a state transition, turning rule violations into a readable result. */
@@ -82,8 +89,35 @@ export function createAppStore(storage: KeyValueStorage, options: StoreOptions =
         if (get().hydrated) return;
         const data = await loadAppData(storage);
         set({ ...data, hydrated: true });
-        // From here on, every change is saved automatically.
-        store.subscribe((state, previous) => persister.save(snapshot(previous), snapshot(state)));
+        saving = true; // From here on, every change is saved automatically.
+      },
+
+      async switchStorage(next) {
+        saving = false;
+        set({ ...EMPTY_DATA, hydrated: false });
+        await persister.flush();
+        storage = next;
+        persister = newPersister();
+        await get().hydrate();
+      },
+
+      async reload() {
+        for (;;) {
+          await persister.flush();
+          const source = storage;
+          const before = snapshot(get());
+          const data = await loadAppData(source);
+          const current = get();
+          if (source !== storage || !current.hydrated) return;
+          // Something was scored while reading: save that first, then read again.
+          if (current.matches !== before.matches || current.profiles !== before.profiles || current.settings !== before.settings) {
+            continue;
+          }
+          saving = false;
+          set(data);
+          saving = true;
+          return;
+        }
       },
 
       flush: () => persister.flush(),
@@ -125,8 +159,13 @@ export function createAppStore(storage: KeyValueStorage, options: StoreOptions =
     };
   });
 
-  const persister = createPersister(storage, (error) => {
-    store.setState({ storageError: message(error) });
+  const newPersister = () =>
+    createPersister(storage, (error) => {
+      store.setState({ storageError: message(error) });
+    });
+  persister = newPersister();
+  store.subscribe((state, previous) => {
+    if (saving) persister.save(snapshot(previous), snapshot(state));
   });
 
   return store;

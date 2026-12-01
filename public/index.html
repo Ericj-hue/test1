@@ -49,6 +49,18 @@
         });
       }
     </script>
+    <script>
+      // A confirmation email's link was opened: note the result, then take the
+      // login it carries out of the address bar before the app starts.
+      (function () {
+        var params = new URLSearchParams(location.hash.slice(1));
+        var failed = params.has('error_code') || params.has('error');
+        var confirmed = params.has('access_token') && params.get('type') === 'signup';
+        if (!failed && !confirmed) return;
+        window.snookerEmailLink = failed ? 'expired' : 'confirmed';
+        history.replaceState(null, '', location.pathname);
+      })();
+    </script>
   </head>
 
   <body>

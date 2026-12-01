@@ -8,11 +8,14 @@ import { useEffect } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AuthScreen } from '@/components/account/AuthScreen';
+import { GuestImport } from '@/components/account/GuestImport';
 import { DialogProvider } from '@/components/ui/Dialog';
 import { PortalProvider } from '@/components/ui/Portal';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { preloadSounds } from '@/services/feedback';
 import { app, useApp } from '@/store';
+import { startAccount, useAccount } from '@/store/account';
 import { useTheme } from '@/theme';
 
 // Keep the splash screen up until saved matches have been read from storage.
@@ -21,14 +24,13 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function RootLayout() {
   const theme = useTheme();
   const hydrated = useApp((state) => state.hydrated);
+  const status = useAccount((state) => state.status);
 
   useEffect(() => {
-    app()
-      .hydrate()
-      .finally(() => {
-        preloadSounds();
-        void SplashScreen.hideAsync().catch(() => {});
-      });
+    startAccount().finally(() => {
+      preloadSounds();
+      void SplashScreen.hideAsync().catch(() => {});
+    });
   }, []);
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function RootLayout() {
     colors: { ...base.colors, background: theme.bg, card: theme.bg, text: theme.text, border: theme.border, primary: theme.accent },
   };
 
-  if (!hydrated) {
+  if (!hydrated || status === 'loading') {
     return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
   }
 
@@ -71,13 +73,20 @@ export default function RootLayout() {
             <DialogProvider>
               <StatusBar style={theme.dark ? 'light' : 'dark'} />
               <StorageWarning />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: theme.bg },
-                  animation: 'slide_from_right',
-                }}
-              />
+              {status === 'signedOut' ? (
+                <AuthScreen />
+              ) : (
+                <>
+                  <GuestImport />
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: theme.bg },
+                      animation: 'slide_from_right',
+                    }}
+                  />
+                </>
+              )}
             </DialogProvider>
           </ToastProvider>
         </PortalProvider>

@@ -9,6 +9,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
 import { ALL_BALLS, formatLabel, type Match } from '@/engine';
 import { useApp } from '@/store';
+import { useAccount } from '@/store/account';
 import { radius, space, useTheme } from '@/theme';
 import { friendlyDate, matchTitle, plural, progressLine } from '@/utils/format';
 
@@ -16,6 +17,7 @@ export default function HomeScreen() {
   const theme = useTheme();
   const matches = useApp((state) => state.matches);
   const profiles = useApp((state) => state.profiles);
+  const user = useAccount((state) => state.user);
 
   const unfinished = matches.filter((m) => m.status === 'active').sort((a, b) => b.updatedAt - a.updatedAt);
   const finishedCount = matches.length - unfinished.length;
@@ -32,7 +34,7 @@ export default function HomeScreen() {
           Snooker Scoreboard
         </AppText>
         <AppText tone="dim" center>
-          Free, offline scoring for 2 to 10 players
+          {user ? `Welcome, ${user.name}` : 'Free, offline scoring for 2 to 10 players'}
         </AppText>
       </View>
 
@@ -74,11 +76,16 @@ export default function HomeScreen() {
         />
         <MenuTile icon="stats" title="Statistics" detail="Breaks and wins" onPress={() => router.push('/stats')} testID="home-stats" />
         <MenuTile icon="book" title="Rules" detail="Quick reference" onPress={() => router.push('/rules')} testID="home-rules" />
+        {user ? (
+          <MenuTile icon="user" title="Account" detail={user.name} onPress={() => router.push('/account')} testID="home-account" />
+        ) : null}
         <MenuTile icon="settings" title="Settings" detail="Sound, theme" onPress={() => router.push('/settings')} testID="home-settings" />
       </View>
 
       <AppText variant="caption" tone="muted" center style={{ color: theme.textMuted }}>
-        No account, no adverts, no subscription. Everything stays on this device.
+        {user
+          ? 'Matches are saved on this device and backed up to your account.'
+          : 'No account, no adverts, no subscription. Everything stays on this device.'}
       </AppText>
     </Screen>
   );
