@@ -16,6 +16,7 @@ import {
   StrikerSheet,
   type MenuAction,
 } from '@/components/game/GameSheets';
+import { FrameTimer } from '@/components/game/FrameTimer';
 import { Scoreboard, scoreboardHeight } from '@/components/game/Scoreboard';
 import { statusMessage, TablePanel } from '@/components/game/TablePanel';
 import { AppText } from '@/components/ui/AppText';
@@ -48,9 +49,9 @@ type SheetName = 'menu' | 'foul' | 'correct' | 'endFrame' | 'striker' | 'freeBal
 
 const FOUL_LABELS = {
   opponent: '',
-  next: 'fouls to the next player',
-  all: 'fouls to all other players',
-  manual: 'foul points chosen each time',
+  next: 'Fouls to the next player',
+  all: 'Fouls to all other players',
+  manual: 'Foul points chosen each time',
 } as const;
 
 export default function GameRoute() {
@@ -105,6 +106,13 @@ function Game({ match }: { match: Match }) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [foulPreset, setFoulPreset] = useState<FoulPreset | null>(null);
   const [boardSpace, setBoardSpace] = useState<number | null>(null);
+
+  // The clock runs while this screen is open, even with the phone locked.
+  const matchId = match.id;
+  useEffect(() => {
+    app().setPaused(matchId, false);
+    return () => app().setPaused(matchId, true);
+  }, [matchId]);
 
   const { config } = match;
   const frame = currentFrame(match);
@@ -251,6 +259,13 @@ function Game({ match }: { match: Match }) {
     }
   };
 
+  const toggleClock = () => {
+    const pausing = typeof frame.pausedAt !== 'number';
+    app().setPaused(match.id, pausing);
+    feedback.tap();
+    toast.show({ message: pausing ? 'Clock paused. It restarts when you score or tap it.' : 'Clock running' });
+  };
+
   const finish = () => {
     app().finishMatch(match.id);
     router.replace({ pathname: '/match/[id]', params: { id: match.id } });
@@ -264,7 +279,7 @@ function Game({ match }: { match: Match }) {
   const title = config.bestOf > 1 ? `Frame ${frame.number} of ${config.bestOf}` : 'Single frame';
   const subtitle =
     playerCount > 2
-      ? `Rotation · ${FOUL_LABELS[config.foulDistribution]}`
+      ? FOUL_LABELS[config.foulDistribution]
       : config.bestOf > 1
         ? `${formatLabel(config.bestOf)} · first to ${standing.target}`
         : 'Standard rules';
@@ -278,7 +293,12 @@ function Game({ match }: { match: Match }) {
       title={title}
       subtitle={subtitle}
       scroll={false}
-      right={<IconButton name="more" label="Frame menu" onPress={() => setSheet('menu')} testID="open-menu" />}>
+      right={
+        <>
+          <FrameTimer frame={frame} over={state.phase === 'over'} onToggle={toggleClock} />
+          <IconButton name="more" label="Frame menu" onPress={() => setSheet('menu')} testID="open-menu" />
+        </>
+      }>
       {keepAwake ? <KeepAwake /> : null}
 
       <View style={styles.body}>

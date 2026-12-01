@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Icon } from '@/components/ui/Icon';
-import { formatLabel, type Match } from '@/engine';
+import { formatDuration, formatLabel, totalFrameTime, type Match } from '@/engine';
 import { radius, space, useTheme } from '@/theme';
 import { friendlyDate, matchTitle, progressLine, resultLine } from '@/utils/format';
 
@@ -11,6 +11,7 @@ import { friendlyDate, matchTitle, progressLine, resultLine } from '@/utils/form
 export function MatchRow({ match }: { match: Match }) {
   const theme = useTheme();
   const active = match.status === 'active';
+  const time = active ? null : totalFrameTime(match);
   const open = () =>
     active
       ? router.push({ pathname: '/game/[id]', params: { id: match.id } })
@@ -36,6 +37,7 @@ export function MatchRow({ match }: { match: Match }) {
         </AppText>
         <AppText variant="caption" tone="muted" numberOfLines={1}>
           {formatLabel(match.config.bestOf)} · {friendlyDate(match.finishedAt ?? match.updatedAt)}
+          {time !== null ? ` · ${formatDuration(time)}` : ''}
         </AppText>
       </View>
       <Icon name={active ? 'play' : 'forward'} size={18} color={active ? theme.accent : theme.textMuted} />

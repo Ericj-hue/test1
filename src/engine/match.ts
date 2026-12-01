@@ -4,6 +4,7 @@
  */
 import { MAX_PLAYERS, MIN_PLAYERS, STANDARD_REDS } from './balls';
 import { reduceFrame, replayFrame } from './frame';
+import { addPause, frameDuration, IDLE_LIMIT_MS, lastShotAt } from './timing';
 import {
   RuleError,
   type FoulDistribution,
@@ -74,7 +75,7 @@ export function validateConfig(config: MatchConfig): string | null {
 }
 
 function newFrame(number: number, breakerId: string, now: number): FrameRecord {
-  return { number, breakerId, events: [], startedAt: now, endedAt: null, result: null };
+  return { number, breakerId, events: [], startedAt: now, endedAt: null, pausedAt: null, pausedMs: 0, result: null };
 }
 
 export function createMatch(id: string, config: MatchConfig, now: number, breakerId?: string): Match {
@@ -135,8 +136,10 @@ export function recordEvent(match: Match, event: FrameEvent, now: number): Match
   if (match.status !== 'active') throw new RuleError('This match has finished.');
   const frame = currentFrame(match);
   if (!frame) throw new RuleError('This match has no frame in progress.');
-  const next = reduceFrame(frameStateOf(match.config, frame), event, match.config);
-  const updated: FrameRecord = { ...frame, events: [...frame.events, { ...event, at: now }] };
+  const before = frameStateOf(match.config, frame);
+  const next = reduceFrame(before, event, match.config);
+  const timed = before.phase === 'over' ? reopenClock(frame, next, now) : resumed(frame, now);
+  const updated: FrameRecord = { ...timed, events: [...timed.events, { ...event, at: now }] };
   stateCache.set(updated, next);
   return replaceCurrentFrame(match, updated, now);
 }
@@ -150,14 +153,72 @@ export function canUndo(match: Match): boolean {
 export function undoLastEvent(match: Match, now: number): Match {
   const frame = currentFrame(match);
   if (!canUndo(match) || !frame) return match;
-  return replaceCurrentFrame(match, { ...frame, events: frame.events.slice(0, -1) }, now);
+  const undone: FrameRecord = { ...frame, events: frame.events.slice(0, -1) };
+  const wasOver = frameStateOf(match.config, frame).phase === 'over';
+  const timed = wasOver ? reopenClock(frame, frameStateOf(match.config, undone), now) : frame;
+  return replaceCurrentFrame(match, { ...timed, events: undone.events }, now);
 }
 
 /** Wipes the current frame back to the break-off. */
 export function restartFrame(match: Match, now: number): Match {
   const frame = currentFrame(match);
   if (match.status !== 'active' || !frame) return match;
-  return replaceCurrentFrame(match, { ...frame, events: [], startedAt: now, endedAt: null, result: null }, now);
+  return replaceCurrentFrame(match, newFrame(frame.number, frame.breakerId, now), now);
+}
+
+/** The frame with its clock running again. */
+function resumed(frame: FrameRecord, now: number): FrameRecord {
+  return typeof frame.pausedAt === 'number' ? addPause(frame, frame.pausedAt, now) : frame;
+}
+
+/** When a finished frame is re-opened, the time spent on the summary is not playing time. */
+function reopenClock(frame: FrameRecord, next: FrameState, now: number): FrameRecord {
+  const decided = lastShotAt(frame);
+  return next.phase === 'over' || decided === null ? frame : addPause(frame, decided, now);
+}
+
+/** Stops the frame clock (a break in play, or leaving the scoreboard). */
+export function pauseFrame(match: Match, now: number): Match {
+  const frame = currentFrame(match);
+  const state = liveState(match);
+  if (!frame || !state || state.phase === 'over' || typeof frame.pausedAt === 'number') return match;
+  return replaceCurrentFrame(match, { ...frame, pausedAt: now }, now);
+}
+
+/**
+ * Starts the clock again. If the app was closed without pausing and nothing
+ * was scored for a long time, the time away is left out too.
+ */
+export function resumeFrame(match: Match, now: number): Match {
+  const frame = currentFrame(match);
+  const state = liveState(match);
+  if (!frame || !state || state.phase === 'over') return match;
+  if (typeof frame.pausedAt === 'number') return replaceCurrentFrame(match, resumed(frame, now), now);
+  if (now - match.updatedAt <= IDLE_LIMIT_MS) return match;
+  return replaceCurrentFrame(match, addPause(frame, match.updatedAt, now), now);
+}
+
+export interface FrameTime {
+  number: number;
+  ms: number;
+}
+
+/** Playing time of every completed frame whose time is known. */
+export function completedFrameTimes(match: Match): FrameTime[] {
+  const times: FrameTime[] = [];
+  for (const frame of match.frames) {
+    const over =
+      frame.result !== null || (match.status === 'active' && frameStateOf(match.config, frame).phase === 'over');
+    const ms = over ? frameDuration(frame, true, 0) : null;
+    if (ms !== null) times.push({ number: frame.number, ms });
+  }
+  return times;
+}
+
+/** Total playing time of the completed frames, or `null` when none is known. */
+export function totalFrameTime(match: Match): number | null {
+  const times = completedFrameTimes(match);
+  return times.length > 0 ? times.reduce((sum, time) => sum + time.ms, 0) : null;
 }
 
 /** Results of every frame that has a winner, including a just-finished live frame. */
@@ -250,7 +311,7 @@ export function startNextFrame(match: Match, breakerId: string, now: number): Ma
   if (!result) throw new RuleError('The current frame is not finished.');
   if (matchStanding(match).decided) throw new RuleError('The match is already decided.');
   if (!match.config.players.some((p) => p.id === breakerId)) throw new RuleError('Unknown player.');
-  const closed: FrameRecord = { ...frame, result, endedAt: now };
+  const closed: FrameRecord = { ...frame, result, endedAt: lastShotAt(frame) ?? now };
   return {
     ...match,
     updatedAt: now,
@@ -268,7 +329,7 @@ export function finishMatch(match: Match, now: number): Match {
   const frames: FrameRecord[] = [];
   for (const frame of match.frames) {
     const result = frame.result ?? resultOf(frameStateOf(match.config, frame));
-    if (result) frames.push({ ...frame, events: [], result, endedAt: frame.endedAt ?? now });
+    if (result) frames.push({ ...frame, events: [], result, endedAt: frame.endedAt ?? lastShotAt(frame) ?? now });
   }
   const finished: Match = { ...match, frames, status: 'finished', finishedAt: now, updatedAt: now, winnerIds: [] };
   finished.winnerIds = decideWinners(finished);

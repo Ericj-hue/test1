@@ -30,6 +30,8 @@ export interface AppStore extends AppData {
   record(matchId: string, event: FrameEvent): ActionResult;
   undo(matchId: string): void;
   restartFrame(matchId: string): void;
+  /** Pauses or restarts the frame clock. */
+  setPaused(matchId: string, paused: boolean): void;
   nextFrame(matchId: string, breakerId: string): ActionResult;
   finishMatch(matchId: string): void;
   deleteMatch(matchId: string): void;
@@ -99,6 +101,7 @@ export function createAppStore(storage: KeyValueStorage, options: StoreOptions =
       record: (matchId, event) => attempt((data) => logic.recordMatchEvent(data, matchId, event, now())),
       undo: (matchId) => void attempt((data) => logic.undoMatchEvent(data, matchId, now())),
       restartFrame: (matchId) => void attempt((data) => logic.restartMatchFrame(data, matchId, now())),
+      setPaused: (matchId, paused) => void attempt((data) => logic.setMatchPaused(data, matchId, paused, now())),
       nextFrame: (matchId, breakerId) => attempt((data) => logic.advanceMatch(data, matchId, breakerId, now())),
       finishMatch: (matchId) => void attempt((data) => logic.completeMatch(data, matchId, now())),
       deleteMatch: (matchId) => void attempt((data) => logic.deleteMatch(data, matchId)),

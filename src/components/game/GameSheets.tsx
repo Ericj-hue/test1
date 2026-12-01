@@ -13,6 +13,8 @@ import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import {
   BALL_NAMES,
+  completedFrameTimes,
+  formatDuration,
   freeBallChoices,
   freeBallValue,
   leadersOf,
@@ -423,6 +425,7 @@ export function StatsSheet({ visible, match, state, onClose }: StatsSheetProps) 
   if (!visible) return null;
   const totals = matchTotals(match, true);
   const players = match.config.players;
+  const times = completedFrameTimes(match);
   return (
     <Sheet visible title="Statistics" onClose={onClose}>
       <View style={styles.list}>
@@ -447,6 +450,16 @@ export function StatsSheet({ visible, match, state, onClose }: StatsSheetProps) 
           Break = highest break. Pen + = points received from fouls.
         </AppText>
       </View>
+      {times.length > 0 ? (
+        <View style={styles.list}>
+          <SectionTitle>Frame times</SectionTitle>
+          {times.map((time) => (
+            <AppText key={time.number} style={tabular}>
+              Frame {time.number}: {formatDuration(time.ms)}
+            </AppText>
+          ))}
+        </View>
+      ) : null}
     </Sheet>
   );
 }

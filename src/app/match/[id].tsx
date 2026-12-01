@@ -12,14 +12,18 @@ import { goBack, Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import {
   ALL_BALLS,
+  completedFrameTimes,
   completedResults,
   endReasonLabel,
+  formatClock,
   formatDate,
+  formatDuration,
   formatLabel,
   formatMatchText,
   matchStanding,
   matchTotals,
   playerName,
+  totalFrameTime,
   type FrameResult,
   type Match,
 } from '@/engine';
@@ -157,6 +161,9 @@ function ResultCard({ match }: { match: Match }) {
   const standing = matchStanding(match);
   const totals = matchTotals(match);
   const results = completedResults(match);
+  const times = completedFrameTimes(match);
+  const totalTime = totalFrameTime(match);
+  const averageTime = totalTime !== null ? totalTime / times.length : 0;
   const singleFrame = config.bestOf === 1;
   const twoPlayers = config.players.length === 2;
 
@@ -215,9 +222,24 @@ function ResultCard({ match }: { match: Match }) {
       {!singleFrame && results.length > 0 ? (
         <View style={styles.cardFrames}>
           {results.map((result, index) => (
-            <FrameLine key={index} match={match} result={result} number={index + 1} twoPlayers={twoPlayers} />
+            <FrameLine
+              key={index}
+              match={match}
+              result={result}
+              number={index + 1}
+              time={times.find((t) => t.number === index + 1)?.ms ?? null}
+              twoPlayers={twoPlayers}
+            />
           ))}
         </View>
+      ) : null}
+
+      {totalTime !== null ? (
+        <AppText style={[styles.cardMeta, { color: CARD.text }]} maxFontSizeMultiplier={1} testID="result-time">
+          {singleFrame
+            ? `Frame time ${formatDuration(totalTime)}`
+            : `Playing time ${formatDuration(totalTime)} · average frame ${formatDuration(averageTime)}`}
+        </AppText>
       ) : null}
 
       {singleFrame && results[0] && results[0].endReason !== 'cleared' ? (
@@ -242,11 +264,13 @@ function FrameLine({
   match,
   result,
   number,
+  time,
   twoPlayers,
 }: {
   match: Match;
   result: FrameResult;
   number: number;
+  time: number | null;
   twoPlayers: boolean;
 }) {
   const { players } = match.config;
@@ -266,13 +290,20 @@ function FrameLine({
       <AppText style={[styles.frameNumber, tabular, { color: CARD.dim }]} maxFontSizeMultiplier={1}>
         {number}
       </AppText>
-      <AppText style={[styles.frameDetail, tabular, { color: CARD.text }]} numberOfLines={2} maxFontSizeMultiplier={1.1}>
+      <AppText style={[styles.frameDetail, tabular, { color: CARD.text }]} maxFontSizeMultiplier={1.1}>
         {detail}
       </AppText>
-      <AppText style={[styles.frameWinner, { color: CARD.gold }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
-        {playerName(match.config, result.winnerId)}
-        {note}
-      </AppText>
+      <View style={styles.frameSide}>
+        <AppText style={[styles.frameWinner, { color: CARD.gold }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+          {playerName(match.config, result.winnerId)}
+          {note}
+        </AppText>
+        {time !== null ? (
+          <AppText style={[styles.frameTime, tabular, { color: CARD.text }]} maxFontSizeMultiplier={1}>
+            Time {formatClock(time)}
+          </AppText>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -297,7 +328,9 @@ const styles = StyleSheet.create({
   frameLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   frameNumber: { width: 18, fontSize: 12, fontWeight: '700' },
   frameDetail: { flex: 1, fontSize: 14, fontWeight: '600' },
-  frameWinner: { fontSize: 12, fontWeight: '700', maxWidth: '46%' },
+  frameTime: { fontSize: 12, fontWeight: '700' },
+  frameSide: { maxWidth: '46%', alignItems: 'flex-end' },
+  frameWinner: { fontSize: 12, fontWeight: '700' },
   cardFoot: {
     flexDirection: 'row',
     justifyContent: 'space-between',

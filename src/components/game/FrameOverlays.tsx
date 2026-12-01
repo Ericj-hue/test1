@@ -12,14 +12,17 @@ import { Chip, SectionTitle } from '@/components/ui/Controls';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import {
+  completedFrameTimes,
   currentFrame,
   decideWinners,
   endReasonLabel,
+  formatDuration,
   formatLabel,
   matchStanding,
   nextBreakerId,
   playerName,
   rankedPlayers,
+  totalFrameTime,
   type FrameState,
   type Match,
   type MatchConfig,
@@ -77,6 +80,8 @@ export function FrameSummary({ match, state, onUndo, onNextFrame, onFinish }: Fr
   const frame = currentFrame(match);
   const frameNumber = frame?.number ?? 1;
   const standing = matchStanding(match);
+  const frameTime = completedFrameTimes(match).find((time) => time.number === frameNumber)?.ms ?? null;
+  const totalTime = totalFrameTime(match);
   const winnerName = playerName(config, state.winnerId);
   const ranked = rankedPlayers(state, config);
   const [breakerId, setBreakerId] = useState(() => nextBreakerId(match));
@@ -125,6 +130,14 @@ export function FrameSummary({ match, state, onUndo, onNextFrame, onFinish }: Fr
           <AppText variant="title" center testID="summary-winner">
             {winnerName} wins the frame
           </AppText>
+          {frameTime !== null ? (
+            <View style={styles.time}>
+              <Icon name="clock" size={16} color={theme.accent} />
+              <AppText variant="strong" testID="summary-time">
+                Frame time: {formatDuration(frameTime)}
+              </AppText>
+            </View>
+          ) : null}
         </View>
 
         {state.maximumBy ? (
@@ -177,6 +190,11 @@ export function FrameSummary({ match, state, onUndo, onNextFrame, onFinish }: Fr
           <AppText variant="heading" testID="summary-match">
             {matchLine}
           </AppText>
+          {config.bestOf > 1 && totalTime !== null ? (
+            <AppText variant="caption" tone="muted">
+              Playing time so far: {formatDuration(totalTime)}
+            </AppText>
+          ) : null}
           {standing.decided && config.players.length > 2 ? (
             <AppText variant="caption" tone="muted">
               {config.players.map((p) => `${p.name} ${standing.wins[p.id]}`).join('  ·  ')}
@@ -289,6 +307,7 @@ const styles = StyleSheet.create({
   footer: { padding: space.lg, borderTopWidth: StyleSheet.hairlineWidth },
   footerButtons: { gap: space.sm },
   hero: { alignItems: 'center', gap: space.sm },
+  time: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   trophy: { width: 64, height: 64, borderRadius: 32, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   banner: { borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md },
   bannerText: { textAlign: 'center', fontWeight: '800', letterSpacing: 0.6, fontSize: 14 },

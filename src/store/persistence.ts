@@ -118,6 +118,8 @@ function sanitiseFrame(raw: unknown, playerIds: Set<string>): FrameRecord | null
     events,
     startedAt: typeof raw.startedAt === 'number' ? raw.startedAt : 0,
     endedAt: typeof raw.endedAt === 'number' ? raw.endedAt : null,
+    pausedAt: typeof raw.pausedAt === 'number' ? raw.pausedAt : null,
+    pausedMs: typeof raw.pausedMs === 'number' ? raw.pausedMs : 0,
     result,
   };
 }

@@ -78,7 +78,7 @@ function FoulForm({ config, state, preset, onClose, onSubmit }: FoulSheetProps) 
   const [override, setOverride] = useState<number | null>(null);
   const [redsLost, setRedsLost] = useState(0);
   const [freeBall, setFreeBall] = useState(false);
-  const [after, setAfter] = useState<AfterFoul>('next');
+  const [after, setAfter] = useState<AfterFoul>('playAgain');
   const [recipientId, setRecipientId] = useState<string | null>(null);
 
   const minimum = minimumFoulPenalty(state);
@@ -124,7 +124,7 @@ function FoulForm({ config, state, preset, onClose, onSubmit }: FoulSheetProps) 
 
   const afterText: Record<AfterFoul, string> = {
     next: `${nextName} comes to the table.`,
-    playAgain: `${offender} is asked to play again from where the balls have come to rest.`,
+    playAgain: `${offender} stays at the table. Tap "End turn" when the turn is over.`,
     replace: `Foul and a miss: the balls are put back and ${offender} plays the shot again.`,
   };
 
@@ -273,8 +273,8 @@ function FoulForm({ config, state, preset, onClose, onSubmit }: FoulSheetProps) 
             value={after}
             onChange={setAfter}
             options={[
+              { value: 'playAgain', label: 'Same player' },
               { value: 'next', label: 'Next player' },
-              { value: 'playAgain', label: 'Play again' },
               { value: 'replace', label: 'Miss: replace' },
             ]}
           />

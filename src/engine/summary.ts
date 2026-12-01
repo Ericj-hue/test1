@@ -2,8 +2,9 @@
  * Plain-text match report used by "Share as text".
  */
 import { BALL_VALUES } from './balls';
-import { completedResults, matchStanding, playerName } from './match';
+import { completedFrameTimes, completedResults, matchStanding, playerName, totalFrameTime } from './match';
 import { matchTotals } from './stats';
+import { formatClock, formatDuration } from './timing';
 import type { EndReason, FrameEvent, Match, MatchConfig } from './types';
 
 /**
@@ -102,11 +103,16 @@ export function formatMatchText(match: Match): string {
   lines.push('');
 
   const results = completedResults(match);
+  const times = new Map(completedFrameTimes(match).map((time) => [time.number, time.ms]));
   results.forEach((result, index) => {
     const scores = config.players.map((p) => `${p.name} ${result.stats[p.id]?.points ?? 0}`).join(', ');
     const note = result.endReason === 'cleared' ? '' : ` (${endReasonLabel(result.endReason).toLowerCase()})`;
-    lines.push(`Frame ${index + 1}: ${scores} - won by ${playerName(config, result.winnerId)}${note}`);
+    const time = times.get(index + 1);
+    const took = time === undefined ? '' : ` - time ${formatClock(time)}`;
+    lines.push(`Frame ${index + 1}: ${scores} - won by ${playerName(config, result.winnerId)}${note}${took}`);
   });
+  const total = totalFrameTime(match);
+  if (total !== null) lines.push(`Playing time: ${formatDuration(total)}`);
   if (results.length > 0) lines.push('');
 
   lines.push('Highest breaks');

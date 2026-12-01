@@ -31,7 +31,7 @@ const TOPICS: Topic[] = [
       'The penalty is never less than 4 and never more than 7.',
       'After a red, the ball on is the colour the player was playing. A foul before any colour is nominated is 7.',
       'Reds potted on a foul stay off the table. Colours potted on a foul go back on their spots.',
-      'After a foul, the next player may ask the offender to play again. For a "foul and a miss" the balls can be put back and the shot replayed.',
+      'After a foul the same player stays at the table unless you choose "Next player" on the foul screen (house rule; under the official rules the turn normally passes). For a "foul and a miss" the balls can be put back and the shot replayed.',
     ],
   },
   {

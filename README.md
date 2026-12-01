@@ -17,7 +17,7 @@ from a single codebase that also produces an installable web app.
 - Several reds in one shot ("+1 red, same shot").
 - Fouls: choose what happened and the ball involved and the penalty (4 to 7) is worked out from
   the ball on and the highest ball involved. It can be overridden by hand.
-- After a foul: next player, offender plays again, or "foul and a miss" (balls replaced, replay).
+- After a foul: same player stays (default), next player, or "foul and a miss" (balls replaced, replay).
 - Free ball, with a choice of the nominated ball. Breaks above 147 (up to 155) are supported.
 - Reds potted on a foul stay down; colours are re-spotted.
 - Final black: a pot or a foul ends the frame. Level scores give a **re-spotted black** with a coin toss.
@@ -27,6 +27,7 @@ from a single codebase that also produces an installable web app.
 
 **Matches**
 - Single frame, best of 3, 5, 7, 9, or any number of frames up to 99. Optional 10-red and 6-red frames.
+- Live frame clock (tap to pause); each frame's time, total and average shown in the results.
 - Frames won, automatic match winner, break-off rotating each frame, summary after every frame.
 - Multiplayer foul points: to the next player (default), to all other players, or chosen each time.
 
@@ -125,7 +126,7 @@ npm run typecheck
 npm run lint
 ```
 
-`npm test` runs 194 automated tests of the rules engine and the save/resume layer.
+`npm test` runs 204 automated tests of the rules engine and the save/resume layer.
 See [TESTING.md](TESTING.md) for what is covered and the results.
 
 ## Project structure

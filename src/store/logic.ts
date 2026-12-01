@@ -6,8 +6,10 @@ import {
   buildConfig,
   createMatch,
   finishMatch,
+  pauseFrame,
   recordEvent,
   restartFrame,
+  resumeFrame,
   RuleError,
   startNextFrame,
   undoLastEvent,
@@ -120,6 +122,14 @@ export function undoMatchEvent(data: AppData, matchId: string, now: number): App
 
 export function restartMatchFrame(data: AppData, matchId: string, now: number): AppData {
   return replaceMatch(data, restartFrame(requireMatch(data, matchId), now));
+}
+
+/** Pauses or restarts the frame clock. */
+export function setMatchPaused(data: AppData, matchId: string, paused: boolean, now: number): AppData {
+  const match = findMatch(data, matchId);
+  if (!match) return data;
+  const next = paused ? pauseFrame(match, now) : resumeFrame(match, now);
+  return next === match ? data : replaceMatch(data, next);
 }
 
 export function advanceMatch(data: AppData, matchId: string, breakerId: string, now: number): AppData {

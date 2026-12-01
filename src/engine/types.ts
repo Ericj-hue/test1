@@ -211,7 +211,12 @@ export interface FrameRecord {
   breakerId: string;
   events: FrameEvent[];
   startedAt: number;
+  /** When the deciding shot was played. */
   endedAt: number | null;
+  /** Set while the frame clock is paused. */
+  pausedAt?: number | null;
+  /** Total time the clock has been paused. */
+  pausedMs?: number;
   /** Set once the frame is finished and the match has moved on. */
   result: FrameResult | null;
 }
