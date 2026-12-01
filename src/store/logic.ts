@@ -278,9 +278,18 @@ export function addProfile(
   return { data: { ...data, profiles: [...data.profiles, profile] }, profile };
 }
 
+/** Renames or drops a name that "New match" would otherwise offer again (and so re-create). */
+function changeLastSetup(settings: Settings, name: string | undefined, next: string | null): Settings {
+  const setup = settings.lastSetup;
+  if (!setup || name === undefined || !setup.names.some((n) => sameName(n, name))) return settings;
+  const names = setup.names.flatMap((n) => (!sameName(n, name) ? [n] : next === null ? [] : [next]));
+  return { ...settings, lastSetup: { ...setup, names } };
+}
+
 /** Renames a player everywhere: the profile and every saved match they played in. */
 export function renameProfile(data: AppData, profileId: string, name: string): AppData {
   const cleaned = validateProfileName(data.profiles, name, profileId);
+  const old = data.profiles.find((p) => p.id === profileId)?.name;
   const profiles = data.profiles.map((p) => (p.id === profileId ? { ...p, name: cleaned } : p));
   const matches = data.matches.map((match) => {
     if (!match.config.players.some((p) => p.profileId === profileId)) return match;
@@ -292,7 +301,7 @@ export function renameProfile(data: AppData, profileId: string, name: string): A
       },
     };
   });
-  return { ...data, profiles, matches };
+  return { ...data, settings: changeLastSetup(data.settings, old, cleaned), profiles, matches };
 }
 
 export function setProfileColour(data: AppData, profileId: string, colour: string): AppData {
@@ -311,7 +320,13 @@ export function deleteProfile(data: AppData, profileId: string): AppData {
       },
     };
   });
-  return { ...data, profiles: data.profiles.filter((p) => p.id !== profileId), matches };
+  const old = data.profiles.find((p) => p.id === profileId)?.name;
+  return {
+    ...data,
+    settings: changeLastSetup(data.settings, old, null),
+    profiles: data.profiles.filter((p) => p.id !== profileId),
+    matches,
+  };
 }
 
 export function updateSettings(data: AppData, patch: Partial<Settings>): AppData {

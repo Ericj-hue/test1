@@ -28,6 +28,8 @@ interface SyncMeta {
   cursor: string | null;
   /** Keys changed on this device that have not been sent yet, and when. */
   dirty: Record<string, number>;
+  /** The player list as this device and the account last agreed on it. */
+  base: string | null;
 }
 
 /** Sound, theme and similar settings belong to the device, so they are not synced. */
@@ -69,9 +71,10 @@ export function createAccountStorage(
       return {
         cursor: typeof raw.cursor === 'string' ? raw.cursor : null,
         dirty: raw.dirty && typeof raw.dirty === 'object' ? raw.dirty : {},
+        base: typeof raw.base === 'string' ? raw.base : null,
       };
     } catch {
-      return { cursor: null, dirty: {} };
+      return { cursor: null, dirty: {}, base: null };
     }
   }
 
@@ -86,7 +89,7 @@ export function createAccountStorage(
   }
 
   /** Applies one fetched record. Returns true if the device's copy changed. */
-  async function apply(record: RemoteRecord, meta: SyncMeta): Promise<boolean> {
+  async function apply(record: RemoteRecord, meta: SyncMeta, seenUpTo: string | null): Promise<boolean> {
     if (!isSynced(record.key)) return false;
     const key = prefix + record.key;
     const local = await base.getItem(key);
@@ -94,9 +97,12 @@ export function createAccountStorage(
 
     if (localChange !== undefined) {
       if (record.key === KEYS.profiles && record.value !== null && local !== null) {
-        // Players added on two devices: keep both lists.
-        const merged = mergeProfiles(local, record.value);
+        // Changed here and possibly elsewhere: combine both sets of changes since
+        // the last agreed list, so that a deleted player is not brought back.
+        const seen = seenUpTo !== null && Date.parse(record.updated_at) <= Date.parse(seenUpTo);
+        const merged = mergeProfiles(local, record.value, meta.base ?? (seen ? record.value : null));
         meta.dirty[record.key] = Math.max(localChange, record.modified_at + 1);
+        meta.base = record.value;
         if (merged === local) return false;
         await base.setItem(key, merged);
         return true;
@@ -104,6 +110,7 @@ export function createAccountStorage(
       if (localChange >= record.modified_at) return false;
       delete meta.dirty[record.key];
     }
+    if (record.key === KEYS.profiles) meta.base = record.value;
     if (record.value === local) return false;
     if (record.value === null) await base.removeItem(key);
     else await base.setItem(key, record.value);
@@ -138,9 +145,10 @@ export function createAccountStorage(
 
       const changed = await exclusive(async () => {
         const meta = await readMeta();
+        const seenUpTo = meta.cursor;
         let any = false;
         for (const record of records) {
-          if (await apply(record, meta)) any = true;
+          if (await apply(record, meta, seenUpTo)) any = true;
           if (meta.cursor === null || Date.parse(record.updated_at) > Date.parse(meta.cursor)) {
             meta.cursor = record.updated_at;
           }
@@ -166,6 +174,7 @@ export function createAccountStorage(
         await exclusive(async () => {
           const meta = await readMeta();
           for (const record of batch) {
+            if (record.key === KEYS.profiles) meta.base = record.value;
             // Changed again while it was being sent? Then it still has to go.
             if (meta.dirty[record.key] === record.modified_at) delete meta.dirty[record.key];
           }
@@ -194,12 +203,29 @@ function parse(raw: string | null): unknown {
   }
 }
 
-/** Both lists, without duplicates. `first` wins where the same player is in both. */
-function mergeProfiles(first: string, second: string): string {
-  const mine = sanitiseProfiles(parse(first));
-  const ids = new Set(mine.map((profile) => profile.id));
-  const extra = sanitiseProfiles(parse(second)).filter((profile) => !ids.has(profile.id));
-  return extra.length === 0 ? first : JSON.stringify([...mine, ...extra]);
+/**
+ * Combines two player lists that both started from `base`. A player missing
+ * from one list was deleted there if they were in `base`, or added on the
+ * other device if they were not. Without a base, both lists are kept.
+ */
+function mergeProfiles(mine: string, theirs: string, base: string | null = null): string {
+  const read = (raw: string | null) => new Map(sanitiseProfiles(parse(raw)).map((profile) => [profile.id, profile]));
+  const local = read(mine);
+  const remote = read(theirs);
+  const before = read(base);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  const merged = [...local.values()].flatMap((profile) => {
+    const other = remote.get(profile.id);
+    const old = before.get(profile.id);
+    if (!other) return old ? [] : [profile];
+    // Renamed or recoloured on the other device only: take that change.
+    return [old && same(profile, old) ? other : profile];
+  });
+  for (const profile of remote.values()) {
+    if (!local.has(profile.id) && !before.has(profile.id)) merged.push(profile);
+  }
+  return same(merged, [...local.values()]) ? mine : JSON.stringify(merged);
 }
 
 /** How many matches were saved on this device without an account. */

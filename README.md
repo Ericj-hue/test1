@@ -155,7 +155,7 @@ npm run typecheck
 npm run lint
 ```
 
-`npm test` runs 238 automated tests of the rules engine and the save/resume layer.
+`npm test` runs 244 automated tests of the rules engine and the save/resume layer.
 See [TESTING.md](TESTING.md) for what is covered and the results.
 
 ## Project structure

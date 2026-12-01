@@ -34,8 +34,11 @@ export default function NewMatchScreen() {
   const lastSetup = useApp((state) => state.settings.lastSetup);
 
   const [entries, setEntries] = useState<Entry[]>(() => {
-    const names = lastSetup?.names.slice(0, MAX_PLAYERS) ?? [];
-    return names.length >= MIN_PLAYERS ? names.map((name) => blank(name)) : [blank(), blank()];
+    // Only players who still exist: a deleted player must not come back here.
+    const saved = new Set(profiles.map((p) => p.name.toLowerCase()));
+    const names = (lastSetup?.names ?? []).filter((name) => saved.has(name.toLowerCase())).slice(0, MAX_PLAYERS);
+    while (names.length < MIN_PLAYERS) names.push('');
+    return names.map((name) => blank(name));
   });
   const [bestOf, setBestOf] = useState(lastSetup?.bestOf ?? 1);
   const [custom, setCustom] = useState(() => !MATCH_FORMATS.includes((lastSetup?.bestOf ?? 1) as (typeof MATCH_FORMATS)[number]));
