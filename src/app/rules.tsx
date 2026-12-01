@@ -64,7 +64,7 @@ const TOPICS: Topic[] = [
     title: 'Scoring with this app',
     points: [
       'Only balls that are legally "on" can be scored. Tapping a dimmed ball explains why, and offers to record a foul instead.',
-      'Undo removes the last action, one step at a time, right back to the break-off.',
+      'Undo removes the last action, one step at a time, right back to the break-off. Redo puts it back.',
       'Use the menu to correct a score or the number of reds, change who is at the table, or award a free ball.',
       'Everything is saved after each action. Close the app whenever you like and resume later.',
     ],
@@ -80,7 +80,7 @@ export default function RulesScreen() {
         <Card style={styles.values}>
           {ALL_BALLS.map((ball) => (
             <View key={ball} style={styles.value} accessible accessibilityLabel={`${BALL_NAMES[ball]}: ${BALL_VALUES[ball]}`}>
-              <Ball ball={ball} size={34} />
+              <Ball ball={ball} size={40} />
               <AppText style={[styles.valueNumber, tabular]}>{BALL_VALUES[ball]}</AppText>
               <AppText variant="caption" tone="muted" style={styles.valueName} numberOfLines={1}>
                 {BALL_NAMES[ball]}

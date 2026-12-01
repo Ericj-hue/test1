@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AchievementBadge } from '@/components/AchievementBadge';
 import { MiniBall } from '@/components/game/Ball';
 import { MATCH_COLUMNS, matchStatValues, StatsTable } from '@/components/game/StatsTable';
 import { AppText } from '@/components/ui/AppText';
@@ -11,6 +12,7 @@ import { useConfirm } from '@/components/ui/Dialog';
 import { goBack, Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import {
+  achievementProgress,
   ALL_BALLS,
   completedFrameTimes,
   completedResults,
@@ -47,6 +49,7 @@ export default function MatchScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const match = useApp((state) => state.matches.find((m) => m.id === id));
   const cardRef = useRef<ComponentRef<typeof View>>(null);
+  const allMatches = useApp((state) => state.matches);
   const toast = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -67,6 +70,18 @@ export default function MatchScreen() {
   const { config } = match;
   const totals = matchTotals(match);
   const finished = match.status === 'finished';
+
+  // Badges earned by this match, best first.
+  const earned = finished
+    ? config.players.flatMap((p) =>
+        p.profileId
+          ? achievementProgress(allMatches, p.profileId)
+              .filter((a) => a.unlockedAt === (match.finishedAt ?? match.updatedAt))
+              .map((progress) => ({ player: p, progress }))
+          : [],
+      )
+    : [];
+  const hasReplay = match.frames.some((f) => f.log || f.events.length > 0);
 
   const report = (message: string | null) => {
     if (message) toast.show({ message });
@@ -128,7 +143,23 @@ export default function MatchScreen() {
         <Button label="Share image" icon="image" onPress={onShareImage} disabled={busy} grow testID="share-image" />
         <Button label="Share text" icon="share" onPress={onShareText} grow testID="share-text" />
       </View>
+      <View style={styles.row}>
+        <Button label="Replay" icon="play" disabled={!hasReplay} onPress={() => router.push({ pathname: '/replay/[id]', params: { id: match.id } })} grow testID="open-replay" />
+        <Button label="Analysis" icon="stats" onPress={() => router.push({ pathname: '/analysis/[id]', params: { id: match.id } })} grow testID="open-analysis" />
+      </View>
       <Button label="Copy result as text" icon="copy" variant="ghost" size="sm" onPress={onCopy} testID="copy-text" />
+
+      {earned.length > 0 ? (
+        <View style={styles.section}>
+          <SectionTitle>Achievements earned</SectionTitle>
+          {earned.slice(0, 6).map(({ player, progress }) => (
+            <View key={`${player.id}${progress.achievement.id}`} style={styles.earned}>
+              <AppText variant="caption" tone="accent">{player.name}</AppText>
+              <AchievementBadge progress={progress} />
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       <View style={styles.section}>
         <SectionTitle>Player statistics</SectionTitle>
@@ -310,6 +341,7 @@ function FrameLine({
 
 const styles = StyleSheet.create({
   section: { gap: space.sm },
+  earned: { gap: 2 },
   row: { flexDirection: 'row', gap: space.md },
   cardShell: { borderRadius: radius.xl, overflow: 'hidden' },
   card: { padding: space.xl, gap: space.lg },

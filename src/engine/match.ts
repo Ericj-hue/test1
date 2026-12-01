@@ -4,6 +4,7 @@
  */
 import { MAX_PLAYERS, MIN_PLAYERS, STANDARD_REDS } from './balls';
 import { reduceFrame, replayFrame } from './frame';
+import { encodeLog } from './replayLog';
 import { addPause, frameDuration, IDLE_LIMIT_MS, lastShotAt } from './timing';
 import {
   RuleError,
@@ -139,7 +140,8 @@ export function recordEvent(match: Match, event: FrameEvent, now: number): Match
   const before = frameStateOf(match.config, frame);
   const next = reduceFrame(before, event, match.config);
   const timed = before.phase === 'over' ? reopenClock(frame, next, now) : resumed(frame, now);
-  const updated: FrameRecord = { ...timed, events: [...timed.events, { ...event, at: now }] };
+  const { redo: _redo, ...kept } = timed;
+  const updated: FrameRecord = { ...kept, events: [...kept.events, { ...event, at: now }] };
   stateCache.set(updated, next);
   return replaceCurrentFrame(match, updated, now);
 }
@@ -156,7 +158,22 @@ export function undoLastEvent(match: Match, now: number): Match {
   const undone: FrameRecord = { ...frame, events: frame.events.slice(0, -1) };
   const wasOver = frameStateOf(match.config, frame).phase === 'over';
   const timed = wasOver ? reopenClock(frame, frameStateOf(match.config, undone), now) : frame;
-  return replaceCurrentFrame(match, { ...timed, events: undone.events }, now);
+  const redo = [frame.events[frame.events.length - 1], ...(frame.redo ?? [])];
+  return replaceCurrentFrame(match, { ...timed, events: undone.events, redo }, now);
+}
+
+export function canRedo(match: Match): boolean {
+  return match.status === 'active' && (currentFrame(match)?.redo?.length ?? 0) > 0;
+}
+
+/** Plays the most recently undone event again. */
+export function redoEvent(match: Match, now: number): Match {
+  const frame = currentFrame(match);
+  if (!canRedo(match) || !frame?.redo) return match;
+  const [event, ...rest] = frame.redo;
+  const next = recordEvent(match, event, now);
+  const redone = currentFrame(next);
+  return rest.length > 0 && redone ? replaceCurrentFrame(next, { ...redone, redo: rest }, now) : next;
 }
 
 /** Wipes the current frame back to the break-off. */
@@ -329,7 +346,12 @@ export function finishMatch(match: Match, now: number): Match {
   const frames: FrameRecord[] = [];
   for (const frame of match.frames) {
     const result = frame.result ?? resultOf(frameStateOf(match.config, frame));
-    if (result) frames.push({ ...frame, events: [], result, endedAt: frame.endedAt ?? lastShotAt(frame) ?? now });
+    if (!result) continue;
+    const { redo: _redo, ...kept } = frame;
+    const closed: FrameRecord = { ...kept, events: [], result, endedAt: frame.endedAt ?? lastShotAt(frame) ?? now };
+    // Keep the shots in compact form for replays and analysis.
+    if (frame.events.length > 0) closed.log = encodeLog(frame.events, frame.startedAt);
+    frames.push(closed);
   }
   const finished: Match = { ...match, frames, status: 'finished', finishedAt: now, updatedAt: now, winnerIds: [] };
   finished.winnerIds = decideWinners(finished);

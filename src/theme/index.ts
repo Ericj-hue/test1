@@ -1,4 +1,4 @@
-import { Platform, type TextStyle } from 'react-native';
+import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 import type { BallId } from '@/engine';
 import { useApp, type ThemeName } from '@/store';
@@ -27,6 +27,12 @@ export interface Theme {
   dangerSoft: string;
   success: string;
   scrim: string;
+  /** Darkens the top and bottom of background pictures. */
+  shade: string;
+  /** Two-tone fill of the main buttons. */
+  metal: string;
+  /** Shadow of raised panels: a lit top edge and depth underneath. */
+  glass: string;
 }
 
 const baize: Theme = {
@@ -49,7 +55,10 @@ const baize: Theme = {
   onDanger: '#FFFFFF',
   dangerSoft: 'rgba(239, 81, 88, 0.18)',
   success: '#4CCB85',
-  scrim: 'rgba(0, 0, 0, 0.66)',
+  scrim: 'rgba(0, 0, 0, 0.72)',
+  shade: 'rgba(2, 14, 9, 0.82)',
+  metal: 'linear-gradient(180deg, #FBE3A1 0%, #E9BC55 42%, #B98525 100%)',
+  glass: 'inset 0px 1px 0px rgba(255, 255, 255, 0.13), 0px 10px 24px rgba(0, 0, 0, 0.34)',
 };
 
 const midnight: Theme = {
@@ -57,7 +66,8 @@ const midnight: Theme = {
   name: 'midnight',
   bg: '#000000',
   backdrop: ['#101413', '#070909', '#000000'],
-  surface: '#121615',
+  shade: 'rgba(0, 0, 0, 0.86)',
+  surface: 'rgba(16, 19, 18, 0.86)',
   surfaceSolid: '#141918',
   surfaceRaised: 'rgba(255, 255, 255, 0.08)',
 };
@@ -83,14 +93,44 @@ const light: Theme = {
   dangerSoft: 'rgba(200, 50, 58, 0.12)',
   success: '#12804F',
   scrim: 'rgba(8, 20, 14, 0.5)',
+  shade: 'rgba(230, 238, 232, 0.7)',
+  metal: 'linear-gradient(180deg, #17966A 0%, #0A6B47 55%, #075236 100%)',
+  glass: '0px 6px 18px rgba(9, 40, 27, 0.12)',
 };
 
-export const THEMES: Record<ThemeName, Theme> = { baize, midnight, light };
+const gold: Theme = {
+  ...baize,
+  name: 'gold',
+  bg: '#0C0903',
+  backdrop: ['#3A2B0C', '#171003', '#050300'],
+  surface: 'rgba(16, 12, 5, 0.8)',
+  surfaceSolid: '#15100A',
+  border: 'rgba(233, 188, 85, 0.24)',
+  borderStrong: 'rgba(233, 188, 85, 0.5)',
+  accent: '#F0C662',
+  shade: 'rgba(8, 5, 0, 0.84)',
+  glass: 'inset 0px 1px 0px rgba(255, 220, 140, 0.24), 0px 10px 26px rgba(0, 0, 0, 0.5)',
+};
+
+const cinematic: Theme = {
+  ...baize,
+  name: 'cinematic',
+  bg: '#04090F',
+  backdrop: ['#123247', '#081621', '#02060A'],
+  surface: 'rgba(7, 14, 22, 0.72)',
+  surfaceSolid: '#0B141D',
+  accent: '#F3B861',
+  shade: 'rgba(2, 6, 11, 0.86)',
+};
+
+export const THEMES: Record<ThemeName, Theme> = { baize, midnight, light, gold, cinematic };
 
 export const THEME_LABELS: Record<ThemeName, string> = {
   baize: 'Baize green',
   midnight: 'Dark',
   light: 'Light',
+  gold: 'Luxury gold',
+  cinematic: 'Cinematic',
 };
 
 export function useTheme(): Theme {
@@ -119,6 +159,18 @@ export const BALL_PAINT: Record<BallId | 'cue', BallPaint> = {
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 } as const;
+
+/** A CSS-style gradient fill. */
+export function gradient(value: string): ViewStyle {
+  return { backgroundImage: value } as ViewStyle;
+}
+
+/** Frosted glass behind panels, where the browser can do it cheaply. */
+export function frosted(quality: string): ViewStyle {
+  return Platform.OS === 'web' && quality === 'high'
+    ? ({ backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' } as unknown as ViewStyle)
+    : {};
+}
 
 /** Widest the content column gets on tablets and desktop browsers. */
 export const MAX_CONTENT_WIDTH = 560;

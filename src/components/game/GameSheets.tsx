@@ -43,6 +43,8 @@ export type MenuAction =
   | 'stats'
   | 'endFrame'
   | 'restartFrame'
+  | 'redo'
+  | 'broadcast'
   | 'saveExit'
   | 'endMatch';
 
@@ -121,6 +123,13 @@ export function MenuSheet({ visible, config, state, onClose, onAction }: MenuShe
       </View>
       <Divider />
       <View>
+        <ListRow
+          icon="screen"
+          title="Broadcast mode"
+          description="A full-screen TV scoreboard for everyone to see."
+          onPress={() => onAction('broadcast')}
+          testID="menu-broadcast"
+        />
         <ListRow
           icon="save"
           title="Save and exit"

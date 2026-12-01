@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { noSelect, radius, useTheme } from '@/theme';
+import { gradient, noSelect, radius, useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
@@ -62,6 +62,9 @@ export function Button({
           borderColor: palette.border,
           paddingHorizontal: size === 'sm' ? 12 : 18,
         },
+        variant === 'primary' && gradient(theme.metal),
+        variant === 'primary' && styles.raised,
+        variant === 'danger' && gradient('linear-gradient(180deg, #FF7B7E 0%, #E2464E 50%, #A9222C 100%)'),
         grow && styles.grow,
         pressed && styles.pressed,
         disabled && styles.disabled,
@@ -119,6 +122,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...noSelect,
   },
+  raised: { boxShadow: 'inset 0px 1px 0px rgba(255,255,255,0.55), 0px 8px 20px rgba(0,0,0,0.32)' },
   grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   label: { fontWeight: '700' },

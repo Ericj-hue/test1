@@ -3,21 +3,27 @@
  * Nothing here touches storage or React, so it is all unit-tested directly.
  */
 import {
+  applyResult,
   buildConfig,
   createMatch,
+  createTournament,
   finishMatch,
+  linkMatch,
   pauseFrame,
   recordEvent,
+  redoEvent,
   restartFrame,
   resumeFrame,
   RuleError,
   startNextFrame,
   undoLastEvent,
+  unlinkMatch,
   type FrameEvent,
   type Match,
   type MatchPlayer,
+  type TournamentPlayer,
 } from '../engine';
-import { PROFILE_COLOURS, type AppData, type NewMatchInput, type PlayerProfile, type Settings } from './types';
+import { PROFILE_COLOURS, type AppData, type NewMatchInput, type NewTournamentInput, type PlayerProfile, type Settings } from './types';
 
 export const MAX_NAME_LENGTH = 24;
 
@@ -107,7 +113,7 @@ export function startMatch(
       foulDistribution: input.foulDistribution,
     },
   };
-  return { data: { settings, profiles, matches: [match, ...data.matches] }, matchId: match.id };
+  return { data: { ...data, settings, profiles, matches: [match, ...data.matches] }, matchId: match.id };
 }
 
 export function recordMatchEvent(data: AppData, matchId: string, event: FrameEvent, now: number): AppData {
@@ -118,6 +124,12 @@ export function undoMatchEvent(data: AppData, matchId: string, now: number): App
   const match = requireMatch(data, matchId);
   const undone = undoLastEvent(match, now);
   return undone === match ? data : replaceMatch(data, undone);
+}
+
+export function redoMatchEvent(data: AppData, matchId: string, now: number): AppData {
+  const match = requireMatch(data, matchId);
+  const redone = redoEvent(match, now);
+  return redone === match ? data : replaceMatch(data, redone);
 }
 
 export function restartMatchFrame(data: AppData, matchId: string, now: number): AppData {
@@ -143,11 +155,107 @@ export function advanceMatch(data: AppData, matchId: string, breakerId: string, 
 export function completeMatch(data: AppData, matchId: string, now: number): AppData {
   const finished = finishMatch(requireMatch(data, matchId), now);
   if (finished.frames.length === 0) return deleteMatch(data, matchId);
-  return replaceMatch(data, finished);
+  const next = replaceMatch(data, finished);
+  return { ...next, tournaments: mapChanged(next.tournaments, (t) => applyResult(t, finished, now)) };
+}
+
+/** Like `map`, but returns the same array when nothing changed. */
+function mapChanged<T>(items: T[], change: (item: T) => T): T[] {
+  const next = items.map(change);
+  return next.some((item, index) => item !== items[index]) ? next : items;
+}
+
+export function startTournament(
+  data: AppData,
+  input: NewTournamentInput,
+  now: number,
+  makeId: MakeId,
+): { data: AppData; tournamentId: string } {
+  let profiles = data.profiles;
+  const players: TournamentPlayer[] = input.names.map((raw, index) => {
+    const name = cleanName(raw);
+    let profile = profiles.find((p) => sameName(p.name, name));
+    if (!profile && name) {
+      profile = { id: makeId('pl_'), name, colour: nextColour(profiles), createdAt: now };
+      profiles = [...profiles, profile];
+    }
+    return { id: `t${index + 1}`, name: profile?.name ?? name, profileId: profile?.id ?? null };
+  });
+  const { name, format, bestOf, totalReds } = input;
+  const tournament = createTournament({ id: makeId('t_'), name: cleanName(name), format, bestOf, totalReds, players }, now);
+  return { data: { ...data, profiles, tournaments: [tournament, ...data.tournaments] }, tournamentId: tournament.id };
+}
+
+/** Starts (or returns to) the match of a fixture. */
+export function playFixture(
+  data: AppData,
+  tournamentId: string,
+  fixtureId: string,
+  now: number,
+  makeId: MakeId,
+): { data: AppData; matchId: string } {
+  const tournament = data.tournaments.find((t) => t.id === tournamentId);
+  const fixture = tournament?.fixtures.find((f) => f.id === fixtureId);
+  if (!tournament || !fixture) throw new RuleError('This match could not be found.');
+  const open = findMatch(data, fixture.matchId);
+  if (open) return { data, matchId: open.id };
+  const seat = (id: string | null) => tournament.players.find((p) => p.id === id);
+  const a = seat(fixture.aId);
+  const b = seat(fixture.bId);
+  if (!a || !b) throw new RuleError('This match cannot be played yet.');
+  const profileId = (p: TournamentPlayer) => (data.profiles.some((x) => x.id === p.profileId) ? p.profileId : null);
+  const started = startMatch(
+    data,
+    {
+      players: [a, b].map((p) => ({ name: p.name, profileId: profileId(p) })),
+      bestOf: tournament.bestOf,
+      totalReds: tournament.totalReds,
+      foulDistribution: 'next',
+    },
+    now,
+    makeId,
+  );
+  const linked = linkMatch(tournament, fixtureId, started.matchId, now);
+  return {
+    data: {
+      ...started.data,
+      // A tournament match should not change what "New match" offers next time.
+      settings: data.settings,
+      tournaments: data.tournaments.map((t) => (t.id === tournamentId ? linked : t)),
+    },
+    matchId: started.matchId,
+  };
+}
+
+export function deleteTournament(data: AppData, tournamentId: string): AppData {
+  return { ...data, tournaments: data.tournaments.filter((t) => t.id !== tournamentId) };
+}
+
+/** Adds everything from a backup. What is already here is kept unless the backup is newer. */
+export function mergeBackup(data: AppData, backup: AppData): AppData {
+  const profileIds = new Set(data.profiles.map((p) => p.id));
+  const newest = <T extends { id: string; updatedAt: number }>(mine: T[], theirs: T[]): T[] => {
+    const all = new Map(mine.map((item) => [item.id, item]));
+    for (const item of theirs) {
+      const existing = all.get(item.id);
+      if (!existing || item.updatedAt > existing.updatedAt) all.set(item.id, item);
+    }
+    return [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  };
+  return {
+    ...data,
+    profiles: [...data.profiles, ...backup.profiles.filter((p) => !profileIds.has(p.id))],
+    matches: newest(data.matches, backup.matches),
+    tournaments: newest(data.tournaments, backup.tournaments),
+  };
 }
 
 export function deleteMatch(data: AppData, matchId: string): AppData {
-  return { ...data, matches: data.matches.filter((match) => match.id !== matchId) };
+  return {
+    ...data,
+    matches: data.matches.filter((match) => match.id !== matchId),
+    tournaments: mapChanged(data.tournaments, (t) => unlinkMatch(t, matchId, t.updatedAt)),
+  };
 }
 
 function validateProfileName(profiles: PlayerProfile[], name: string, ignoreId?: string): string {

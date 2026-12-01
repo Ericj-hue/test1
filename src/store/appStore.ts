@@ -11,7 +11,7 @@ import type { FrameEvent } from '../engine';
 import { makeId as defaultMakeId } from '../utils/id';
 import * as logic from './logic';
 import { createPersister, loadAppData, type KeyValueStorage, type Persister } from './persistence';
-import { EMPTY_DATA, type AppData, type NewMatchInput, type PlayerProfile, type Settings } from './types';
+import { EMPTY_DATA, type AppData, type NewMatchInput, type NewTournamentInput, type PlayerProfile, type Settings } from './types';
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -33,12 +33,19 @@ export interface AppStore extends AppData {
   /** Records a scoring event. Returns the reason if the rules do not allow it. */
   record(matchId: string, event: FrameEvent): ActionResult;
   undo(matchId: string): void;
+  redo(matchId: string): void;
   restartFrame(matchId: string): void;
   /** Pauses or restarts the frame clock. */
   setPaused(matchId: string, paused: boolean): void;
   nextFrame(matchId: string, breakerId: string): ActionResult;
   finishMatch(matchId: string): void;
   deleteMatch(matchId: string): void;
+
+  startTournament(input: NewTournamentInput): ActionResult<{ tournamentId: string }>;
+  playFixture(tournamentId: string, fixtureId: string): ActionResult<{ matchId: string }>;
+  deleteTournament(tournamentId: string): void;
+  /** Adds the contents of a backup to what is already saved. */
+  mergeBackup(backup: AppData): void;
 
   addProfile(name: string): ActionResult<{ profile: PlayerProfile }>;
   renameProfile(profileId: string, name: string): ActionResult;
@@ -50,7 +57,7 @@ export interface AppStore extends AppData {
 }
 
 function snapshot(state: AppStore): AppData {
-  return { settings: state.settings, profiles: state.profiles, matches: state.matches };
+  return { settings: state.settings, profiles: state.profiles, matches: state.matches, tournaments: state.tournaments };
 }
 
 function message(error: unknown): string {
@@ -110,7 +117,12 @@ export function createAppStore(initialStorage: KeyValueStorage, options: StoreOp
           const current = get();
           if (source !== storage || !current.hydrated) return;
           // Something was scored while reading: save that first, then read again.
-          if (current.matches !== before.matches || current.profiles !== before.profiles || current.settings !== before.settings) {
+          if (
+            current.matches !== before.matches ||
+            current.profiles !== before.profiles ||
+            current.settings !== before.settings ||
+            current.tournaments !== before.tournaments
+          ) {
             continue;
           }
           saving = false;
@@ -134,11 +146,35 @@ export function createAppStore(initialStorage: KeyValueStorage, options: StoreOp
 
       record: (matchId, event) => attempt((data) => logic.recordMatchEvent(data, matchId, event, now())),
       undo: (matchId) => void attempt((data) => logic.undoMatchEvent(data, matchId, now())),
+      redo: (matchId) => void attempt((data) => logic.redoMatchEvent(data, matchId, now())),
       restartFrame: (matchId) => void attempt((data) => logic.restartMatchFrame(data, matchId, now())),
       setPaused: (matchId, paused) => void attempt((data) => logic.setMatchPaused(data, matchId, paused, now())),
       nextFrame: (matchId, breakerId) => attempt((data) => logic.advanceMatch(data, matchId, breakerId, now())),
       finishMatch: (matchId) => void attempt((data) => logic.completeMatch(data, matchId, now())),
       deleteMatch: (matchId) => void attempt((data) => logic.deleteMatch(data, matchId)),
+
+      startTournament(input) {
+        try {
+          const result = logic.startTournament(snapshot(get()), input, now(), makeId);
+          set(result.data);
+          return { ok: true, tournamentId: result.tournamentId };
+        } catch (error) {
+          return { ok: false, error: message(error) };
+        }
+      },
+
+      playFixture(tournamentId, fixtureId) {
+        try {
+          const result = logic.playFixture(snapshot(get()), tournamentId, fixtureId, now(), makeId);
+          set(result.data);
+          return { ok: true, matchId: result.matchId };
+        } catch (error) {
+          return { ok: false, error: message(error) };
+        }
+      },
+
+      deleteTournament: (tournamentId) => void attempt((data) => logic.deleteTournament(data, tournamentId)),
+      mergeBackup: (backup) => void attempt((data) => logic.mergeBackup(data, backup)),
 
       addProfile(name) {
         try {

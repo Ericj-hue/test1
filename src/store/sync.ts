@@ -32,7 +32,7 @@ interface SyncMeta {
 
 /** Sound, theme and similar settings belong to the device, so they are not synced. */
 function isSynced(key: string): boolean {
-  return key === KEYS.profiles || key.startsWith(KEYS.match(''));
+  return key === KEYS.profiles || key.startsWith(KEYS.match('')) || key.startsWith(KEYS.tournament(''));
 }
 
 /** Records that arrive out of order are caught by asking for a little more than needed. */

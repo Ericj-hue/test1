@@ -66,10 +66,10 @@ export default function PlayersScreen() {
               testID={`profile-${profile.name}`}
               style={({ pressed }) => [
                 styles.row,
-                { backgroundColor: theme.surface, borderColor: theme.border },
+                { backgroundColor: theme.surface, borderColor: theme.border, boxShadow: theme.glass },
                 pressed && { opacity: 0.72 },
               ]}>
-              <Avatar name={profile.name} colour={profile.colour} size={42} />
+              <Avatar name={profile.name} colour={profile.colour} size={48} />
               <View style={styles.text}>
                 <AppText variant="strong" numberOfLines={1}>
                   {profile.name}

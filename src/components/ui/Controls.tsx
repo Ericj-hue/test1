@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { noSelect, radius, space, tabular, useTheme } from '@/theme';
+import { useApp } from '@/store';
+import { frosted, gradient, noSelect, radius, space, tabular, useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
@@ -9,20 +10,35 @@ import { Icon, type IconName } from './Icon';
 /** A surface panel. */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
+  const graphics = useApp((s) => s.settings.graphics);
   return (
-    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, style]}>{children}</View>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: theme.surface, borderColor: theme.border, boxShadow: graphics === 'low' ? undefined : theme.glass },
+        frosted(graphics),
+        style,
+      ]}>
+      {children}
+    </View>
   );
 }
 
 export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
   return (
     <View style={styles.sectionTitle}>
-      <AppText variant="label" tone="muted" style={styles.sectionTitleText}>
+      <SectionMark />
+      <AppText variant="label" tone="dim" style={styles.sectionTitleText}>
         {children}
       </AppText>
       {right}
     </View>
   );
+}
+
+function SectionMark() {
+  const theme = useTheme();
+  return <View style={[styles.sectionMark, { backgroundColor: theme.accent }, gradient(theme.metal)]} />;
 }
 
 interface SegmentedProps<T extends string | number> {
@@ -52,7 +68,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
             accessibilityLabel={option.label}
             style={({ pressed }) => [
               styles.segment,
-              selected && { backgroundColor: theme.accent },
+              selected && { backgroundColor: theme.accent, ...gradient(theme.metal) },
               pressed && !selected && { opacity: 0.6 },
             ]}>
             <AppText
@@ -106,6 +122,9 @@ export function Stepper({ value, onChange, min = 0, max = 99, step = 1, label, f
   );
 }
 
+/** Browsers colour the knob of a switch that is on separately. */
+const WEB_THUMB = { activeThumbColor: '#FFFFFF' } as object;
+
 interface SwitchRowProps {
   title: string;
   description?: string;
@@ -137,6 +156,7 @@ export function SwitchRow({ title, description, icon, value, onChange }: SwitchR
         onValueChange={onChange}
         trackColor={{ false: theme.borderStrong, true: theme.accent }}
         thumbColor="#FFFFFF"
+        {...WEB_THUMB}
         ios_backgroundColor={theme.borderStrong}
         accessibilityElementsHidden
         importantForAccessibility="no"
@@ -243,6 +263,7 @@ export function Avatar({ name, colour, size = 36 }: { name: string; colour: stri
         backgroundColor: colour,
         alignItems: 'center',
         justifyContent: 'center',
+        boxShadow: 'inset 0px 2px 3px rgba(255,255,255,0.45), inset 0px -3px 5px rgba(0,0,0,0.28), 0px 3px 8px rgba(0,0,0,0.35)',
       }}>
       <AppText style={{ color: '#10140F', fontWeight: '800', fontSize: size * 0.44 }} maxFontSizeMultiplier={1}>
         {initial}
@@ -273,6 +294,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.md },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
   sectionTitleText: { flex: 1 },
+  sectionMark: { width: 4, height: 14, borderRadius: 2, marginRight: 8 },
   segmented: { flexDirection: 'row', borderRadius: radius.md, borderWidth: 1, padding: 3, gap: 3 },
   segment: {
     flex: 1,

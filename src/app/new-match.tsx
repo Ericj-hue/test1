@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
+
+import { MiniBall } from '@/components/game/Ball';
 import { AppText } from '@/components/ui/AppText';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Card, Chip, SectionTitle, Segmented, Stepper } from '@/components/ui/Controls';
@@ -123,7 +125,7 @@ export default function NewMatchScreen() {
         <Card style={styles.players}>
           {entries.map((entry, index) => (
             <View key={entry.key} style={styles.playerRow}>
-              <AppText style={[styles.order, tabular, { color: theme.textMuted }]}>{index + 1}</AppText>
+              <View style={styles.order}>{index === 0 ? <MiniBall ball="cue" size={18} /> : <AppText style={[styles.orderText, tabular, { color: theme.textMuted }]}>{index + 1}</AppText>}</View>
               <TextInput
                 value={entry.name}
                 onChangeText={(text) => rename(entry.key, text)}
@@ -176,7 +178,7 @@ export default function NewMatchScreen() {
           </View>
         ) : null}
         <AppText variant="caption" tone="muted">
-          Players take turns in this order. The break-off rotates each frame.
+          The player with the cue ball breaks off. The break-off rotates each frame.
         </AppText>
       </View>
 
@@ -253,7 +255,8 @@ const styles = StyleSheet.create({
   section: { gap: space.sm },
   players: { gap: space.sm, padding: space.md },
   playerRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  order: { width: 22, textAlign: 'center', fontWeight: '700', fontSize: 15 },
+  order: { width: 26, alignItems: 'center' },
+  orderText: { fontWeight: '700', fontSize: 15 },
   input: {
     flex: 1,
     minWidth: 0,

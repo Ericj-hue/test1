@@ -1,34 +1,13 @@
 import { router } from 'expo-router';
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { Backdrop } from '@/components/fx/Backdrop';
 import { MAX_CONTENT_WIDTH, space, useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { IconButton } from './Button';
-
-/** Full-screen background: baize lit from above, fading to dark at the edges. */
-export function Backdrop() {
-  const theme = useTheme();
-  // Unique per screen: gradient ids are global to a web page (see Ball.tsx).
-  const id = `backdrop-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  return (
-    <View style={[styles.backdrop, { backgroundColor: theme.bg }]}>
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs>
-          <RadialGradient id={id} cx="50%" cy="26%" r="90%">
-            <Stop offset="0" stopColor={theme.backdrop[0]} />
-            <Stop offset="0.5" stopColor={theme.backdrop[1]} />
-            <Stop offset="1" stopColor={theme.backdrop[2]} />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
-}
 
 export function goBack(): void {
   if (router.canGoBack()) router.back();
@@ -38,6 +17,8 @@ export function goBack(): void {
 interface ScreenProps {
   title?: string;
   subtitle?: string;
+  /** The home screen's brighter, moving background. */
+  hero?: boolean;
   /** Hide the back arrow (home screen). */
   hideBack?: boolean;
   onBack?: () => void;
@@ -50,13 +31,13 @@ interface ScreenProps {
   children: ReactNode;
 }
 
-export function Screen({ title, subtitle, hideBack, onBack, right, scroll = true, footer, children }: ScreenProps) {
+export function Screen({ title, subtitle, hero, hideBack, onBack, right, scroll = true, footer, children }: ScreenProps) {
   const theme = useTheme();
   const showHeader = !!title || !hideBack || !!right;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>
-      <Backdrop />
+      <Backdrop hero={hero} />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
         <View style={styles.column}>
           {showHeader ? (
@@ -101,7 +82,6 @@ export function Screen({ title, subtitle, hideBack, onBack, right, scroll = true
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  backdrop: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   safe: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   flex: { flex: 1 },

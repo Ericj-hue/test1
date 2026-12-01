@@ -42,7 +42,7 @@ export function TablePanel({ config, state, width }: TablePanelProps) {
   const visible: BreakBall[] = hidden > 0 ? balls.slice(hidden) : balls;
 
   return (
-    <View style={[styles.panel, { width, backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={[styles.panel, { width, backgroundColor: theme.surface, borderColor: theme.border, boxShadow: theme.glass }]}>
       <View style={styles.tiles}>
         <Tile label="Ball on" testID="tile-ball-on">
           <View style={styles.ballOn}>

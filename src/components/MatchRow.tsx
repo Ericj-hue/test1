@@ -25,7 +25,7 @@ export function MatchRow({ match }: { match: Match }) {
       testID={`match-${match.id}`}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: theme.surface, borderColor: active ? theme.accent : theme.border },
+        { backgroundColor: theme.surface, borderColor: active ? theme.accent : theme.border, boxShadow: theme.glass },
         pressed && { opacity: 0.72 },
       ]}>
       <View style={styles.text}>

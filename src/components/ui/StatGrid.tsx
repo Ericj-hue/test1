@@ -21,8 +21,8 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
           key={stat.label}
           accessible
           accessibilityLabel={`${stat.label}: ${stat.value}${stat.note ? `, ${stat.note}` : ''}`}
-          style={[styles.tile, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <AppText style={[styles.value, tabular]} numberOfLines={1}>
+          style={[styles.tile, { backgroundColor: theme.surface, borderColor: theme.border, boxShadow: theme.glass }]}>
+          <AppText tone="accent" style={[styles.value, tabular]} numberOfLines={1}>
             {stat.value}
           </AppText>
           <AppText variant="label" tone="muted" style={styles.label} numberOfLines={2}>

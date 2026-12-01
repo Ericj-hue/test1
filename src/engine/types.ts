@@ -217,6 +217,10 @@ export interface FrameRecord {
   pausedAt?: number | null;
   /** Total time the clock has been paused. */
   pausedMs?: number;
+  /** Actions taken back with undo, most recent first. Cleared by the next new action. */
+  redo?: FrameEvent[];
+  /** Compact shot record kept once the match is finished (see replayLog.ts). */
+  log?: string;
   /** Set once the frame is finished and the match has moved on. */
   result: FrameResult | null;
 }

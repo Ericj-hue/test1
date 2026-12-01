@@ -47,10 +47,13 @@ export function preloadSounds(): void {
 }
 
 function play(name: SoundName): void {
-  if (!appStore.getState().settings.sound) return;
+  const { sound, volume, celebrationSounds } = appStore.getState().settings;
+  if (!sound) return;
+  if (!celebrationSounds && (name === 'milestone' || name === 'win')) return;
   const player = playerFor(name);
   if (!player) return;
   try {
+    player.volume = volume / 100;
     void Promise.resolve(player.seekTo(0)).catch(() => {});
     player.play();
   } catch {
@@ -69,8 +72,13 @@ const WEB_PATTERNS: Record<HapticKind, number | number[]> = {
   error: [36, 50, 36],
 };
 
-function vibrate(kind: HapticKind): void {
-  if (!appStore.getState().settings.haptics) return;
+const WEAKER: Record<HapticKind, HapticKind> = { light: 'light', medium: 'light', heavy: 'medium', success: 'success', warning: 'light', error: 'warning' };
+const STRONGER: Record<HapticKind, HapticKind> = { light: 'medium', medium: 'heavy', heavy: 'heavy', success: 'success', warning: 'warning', error: 'error' };
+
+function vibrate(wanted: HapticKind): void {
+  const { haptics, hapticStrength } = appStore.getState().settings;
+  if (!haptics) return;
+  const kind = hapticStrength === 'light' ? WEAKER[wanted] : hapticStrength === 'strong' ? STRONGER[wanted] : wanted;
   try {
     if (Platform.OS === 'web') {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {

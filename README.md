@@ -31,12 +31,20 @@ from a single codebase that also produces an installable web app.
 - Frames won, automatic match winner, break-off rotating each frame, summary after every frame.
 - Multiplayer foul points: to the next player (default), to all other players, or chosen each time.
 
+**Premium experience**
+- Photorealistic balls, table and club scenes, rendered by `scripts/render-scenes.mjs` (a path tracer, no
+  graphics packages): `npm run render`. Real-time 3D is not used, so it runs on older phones.
+- 3D table while scoring, animated pots, century and 147 celebrations, broadcast (TV) mode.
+- Tournaments (knockout, league), achievements, leaderboards, match replay and analysis, undo and redo.
+- Five themes, cinematic backgrounds or your own photo, blur, brightness, graphics and animation levels.
+- Save and restore a backup file; export matches to a spreadsheet.
+
 **Everything else**
 - Saved after every action. Close the app or restart the phone and resume exactly where you were.
   Several unfinished matches can be kept at once.
 - Match history, player profiles (rename, badge colour), career statistics and a leaderboard.
 - Share a result as an image or as text.
-- Sound effects, vibration, keep-screen-on, and three themes (baize green, dark, light).
+- Sound effects, vibration, keep-screen-on, and themes.
 - Built-in rules reference.
 
 ## Run it
@@ -147,7 +155,7 @@ npm run typecheck
 npm run lint
 ```
 
-`npm test` runs 214 automated tests of the rules engine and the save/resume layer.
+`npm test` runs 238 automated tests of the rules engine and the save/resume layer.
 See [TESTING.md](TESTING.md) for what is covered and the results.
 
 ## Project structure

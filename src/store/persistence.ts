@@ -6,7 +6,7 @@
  * after every shot only rewrites the match being played, and so no single
  * record can grow past platform row-size limits.
  */
-import { validateConfig, type FrameEvent, type FrameRecord, type Match } from '../engine';
+import { validateConfig, type Fixture, type FrameEvent, type FrameRecord, type Match, type Tournament } from '../engine';
 import { DEFAULT_SETTINGS, PROFILE_COLOURS, type AppData, type PlayerProfile, type Settings } from './types';
 
 export interface KeyValueStorage {
@@ -18,11 +18,13 @@ export interface KeyValueStorage {
 
 export const STORAGE_PREFIX = 'snooker/v1/';
 const MATCH_PREFIX = `${STORAGE_PREFIX}match/`;
+const TOURNAMENT_PREFIX = `${STORAGE_PREFIX}tournament/`;
 
 export const KEYS = {
   settings: `${STORAGE_PREFIX}settings`,
   profiles: `${STORAGE_PREFIX}profiles`,
   match: (id: string) => `${MATCH_PREFIX}${id}`,
+  tournament: (id: string) => `${TOURNAMENT_PREFIX}${id}`,
 };
 
 /** In-memory storage used by the unit tests (and as a fallback if storage is unavailable). */
@@ -61,9 +63,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
+  return options.includes(value as T) ? (value as T) : fallback;
+}
+
+function between(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
 export function sanitiseSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return DEFAULT_SETTINGS;
-  const theme = raw.theme === 'midnight' || raw.theme === 'light' || raw.theme === 'baize' ? raw.theme : 'baize';
+  const theme = oneOf(raw.theme, ['baize', 'midnight', 'light', 'gold', 'cinematic'] as const, 'baize');
   let lastSetup: Settings['lastSetup'] = null;
   const setup = raw.lastSetup;
   if (isRecord(setup) && Array.isArray(setup.names)) {
@@ -80,6 +90,16 @@ export function sanitiseSettings(raw: unknown): Settings {
     haptics: typeof raw.haptics === 'boolean' ? raw.haptics : DEFAULT_SETTINGS.haptics,
     keepAwake: typeof raw.keepAwake === 'boolean' ? raw.keepAwake : DEFAULT_SETTINGS.keepAwake,
     theme,
+    background: oneOf(raw.background, ['classic', 'club', 'macro', 'arena', 'noir', 'custom'] as const, DEFAULT_SETTINGS.background),
+    wallpaper: typeof raw.wallpaper === 'string' ? raw.wallpaper : null,
+    blur: between(raw.blur, 0, 20, DEFAULT_SETTINGS.blur),
+    brightness: between(raw.brightness, 20, 100, DEFAULT_SETTINGS.brightness),
+    graphics: oneOf(raw.graphics, ['low', 'medium', 'high'] as const, DEFAULT_SETTINGS.graphics),
+    animation: oneOf(raw.animation, ['off', 'subtle', 'full'] as const, DEFAULT_SETTINGS.animation),
+    volume: between(raw.volume, 10, 100, DEFAULT_SETTINGS.volume),
+    celebrationSounds: typeof raw.celebrationSounds === 'boolean' ? raw.celebrationSounds : true,
+    hapticStrength: oneOf(raw.hapticStrength, ['light', 'normal', 'strong'] as const, DEFAULT_SETTINGS.hapticStrength),
+    showTable: typeof raw.showTable === 'boolean' ? raw.showTable : true,
     lastSetup,
   };
 }
@@ -112,7 +132,13 @@ function sanitiseFrame(raw: unknown, playerIds: Set<string>): FrameRecord | null
   if (isRecord(raw.result) && typeof raw.result.winnerId === 'string' && isRecord(raw.result.stats)) {
     result = raw.result as unknown as FrameRecord['result'];
   }
+  const extra: Pick<FrameRecord, 'redo' | 'log'> = {};
+  if (Array.isArray(raw.redo) && raw.redo.length > 0) {
+    extra.redo = raw.redo.filter((event) => isRecord(event) && typeof event.type === 'string') as unknown as FrameEvent[];
+  }
+  if (typeof raw.log === 'string') extra.log = raw.log;
   return {
+    ...extra,
     number: raw.number,
     breakerId: raw.breakerId,
     events,
@@ -172,6 +198,48 @@ export function sanitiseMatch(raw: unknown): Match | null {
   };
 }
 
+/** Returns a usable tournament, or `null` if the stored record is too damaged to load. */
+export function sanitiseTournament(raw: unknown): Tournament | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
+  if (raw.format !== 'knockout' && raw.format !== 'roundRobin') return null;
+  if (!Array.isArray(raw.players) || !Array.isArray(raw.fixtures)) return null;
+  const players: Tournament['players'] = [];
+  for (const p of raw.players) {
+    if (!isRecord(p) || typeof p.id !== 'string' || typeof p.name !== 'string') return null;
+    players.push({ id: p.id, name: p.name, profileId: typeof p.profileId === 'string' ? p.profileId : null });
+  }
+  const ids = new Set(players.map((p) => p.id));
+  const id = (value: unknown) => (typeof value === 'string' && ids.has(value) ? value : null);
+  const fixtures: Fixture[] = [];
+  for (const f of raw.fixtures) {
+    if (!isRecord(f) || typeof f.id !== 'string' || typeof f.round !== 'number' || typeof f.slot !== 'number') return null;
+    fixtures.push({
+      id: f.id,
+      round: f.round,
+      slot: f.slot,
+      aId: id(f.aId),
+      bId: id(f.bId),
+      matchId: typeof f.matchId === 'string' ? f.matchId : null,
+      winnerId: id(f.winnerId),
+      score: typeof f.score === 'string' ? f.score : null,
+      bye: f.bye === true,
+    });
+  }
+  const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : 0;
+  return {
+    id: raw.id,
+    name: raw.name,
+    format: raw.format,
+    bestOf: typeof raw.bestOf === 'number' ? raw.bestOf : 1,
+    totalReds: typeof raw.totalReds === 'number' ? raw.totalReds : 15,
+    players,
+    fixtures,
+    createdAt,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : createdAt,
+    championId: id(raw.championId),
+  };
+}
+
 /** Reads everything back from storage. Never throws: unreadable data falls back to defaults. */
 export async function loadAppData(storage: KeyValueStorage): Promise<AppData> {
   let keys: readonly string[] = [];
@@ -199,10 +267,17 @@ export async function loadAppData(storage: KeyValueStorage): Promise<AppData> {
   }
   matches.sort((a, b) => b.updatedAt - a.updatedAt);
 
+  const tournamentsRaw = await Promise.all(keys.filter((key) => key.startsWith(TOURNAMENT_PREFIX)).map(read));
+  const tournaments = tournamentsRaw
+    .map(sanitiseTournament)
+    .filter((t): t is Tournament => t !== null)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
   return {
     settings: sanitiseSettings(settingsRaw),
     profiles: sanitiseProfiles(profilesRaw),
     matches,
+    tournaments,
   };
 }
 
@@ -255,6 +330,14 @@ export function createPersister(storage: KeyValueStorage, onError: (error: unkno
           before.delete(match.id);
         }
         for (const id of before.keys()) schedule(KEYS.match(id), null);
+      }
+      if (previous.tournaments !== next.tournaments) {
+        const before = new Map(previous.tournaments.map((t) => [t.id, t]));
+        for (const t of next.tournaments) {
+          if (before.get(t.id) !== t) schedule(KEYS.tournament(t.id), JSON.stringify(t));
+          before.delete(t.id);
+        }
+        for (const id of before.keys()) schedule(KEYS.tournament(id), null);
       }
     },
     async flush() {

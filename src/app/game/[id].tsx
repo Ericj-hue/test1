@@ -1,9 +1,10 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Celebration, type CelebrationInfo } from '@/components/fx/Celebration';
 import { ballPadHeight, BallPad } from '@/components/game/BallPad';
 import { FoulSheet, type FoulPreset } from '@/components/game/FoulSheet';
 import { FrameSummary, RespotPrompt } from '@/components/game/FrameOverlays';
@@ -17,6 +18,7 @@ import {
   type MenuAction,
 } from '@/components/game/GameSheets';
 import { FrameTimer } from '@/components/game/FrameTimer';
+import { Table3D, tableHeight } from '@/components/game/Table3D';
 import { Scoreboard, scoreboardHeight } from '@/components/game/Scoreboard';
 import { statusMessage, TablePanel } from '@/components/game/TablePanel';
 import { AppText } from '@/components/ui/AppText';
@@ -26,6 +28,7 @@ import { useConfirm } from '@/components/ui/Dialog';
 import { goBack, Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import {
+  canRedo,
   canUndo,
   currentFrame,
   describeEvent,
@@ -106,6 +109,11 @@ function Game({ match }: { match: Match }) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [foulPreset, setFoulPreset] = useState<FoulPreset | null>(null);
   const [boardSpace, setBoardSpace] = useState<number | null>(null);
+  const [party, setParty] = useState<CelebrationInfo | null>(null);
+  const partyKey = useRef(1);
+  const endParty = useCallback(() => setParty(null), []);
+  const quiet = useApp((state) => state.settings.animation === 'off');
+  const showTable = useApp((state) => state.settings.showTable && state.settings.graphics !== 'low');
 
   // The clock runs while this screen is open, even with the phone locked.
   const matchId = match.id;
@@ -132,6 +140,9 @@ function Game({ match }: { match: Match }) {
   const status = statusMessage(config, state);
   const inPlay = state.phase !== 'over' && state.phase !== 'respot';
 
+  const celebrate = (kind: CelebrationInfo['kind'], heading: string, name: string) =>
+    setParty({ key: partyKey.current++, kind, title: heading, name });
+
   /** Sounds, vibration and celebrations for what just happened. */
   const announce = (event: FrameEvent, before: FrameState, after: FrameState) => {
     if (event.type === 'pot' || event.type === 'freeBallPot') {
@@ -141,13 +152,16 @@ function Game({ match }: { match: Match }) {
       const crossed = (target: number) => before.currentBreak < target && total >= target;
       if (after.maximumBy && !before.maximumBy) {
         feedback.milestone();
-        toast.show({ message: `MAXIMUM BREAK! ${strikerName} makes a 147`, tone: 'celebrate', duration: 5000 });
+        celebrate('maximum', '147', `Maximum break · ${strikerName}`);
+        if (quiet) toast.show({ message: `MAXIMUM BREAK! ${strikerName} makes a 147`, tone: 'celebrate', duration: 5000 });
       } else if (crossed(100)) {
         feedback.milestone();
-        toast.show({ message: `Century break for ${strikerName}!`, tone: 'celebrate', duration: 3500 });
+        celebrate('century', 'CENTURY', `${total} · ${strikerName}`);
+        if (quiet) toast.show({ message: `Century break for ${strikerName}!`, tone: 'celebrate', duration: 3500 });
       } else if (crossed(50)) {
         feedback.milestone();
-        toast.show({ message: `${strikerName} passes 50`, tone: 'celebrate' });
+        celebrate('fifty', '50 BREAK', strikerName);
+        if (quiet) toast.show({ message: `${strikerName} passes 50`, tone: 'celebrate' });
       }
     } else if (event.type === 'endTurn') {
       feedback.endTurn();
@@ -156,7 +170,10 @@ function Game({ match }: { match: Match }) {
     } else {
       feedback.tap();
     }
-    if (after.phase === 'over' && before.phase !== 'over') feedback.frameWon();
+    if (after.phase === 'over' && before.phase !== 'over') {
+      feedback.frameWon();
+      if (!after.maximumBy || before.maximumBy) celebrate('frame', 'FRAME', playerName(config, after.winnerId));
+    }
   };
 
   const record = (event: FrameEvent): boolean => {
@@ -207,6 +224,13 @@ function Game({ match }: { match: Match }) {
     toast.show({ message: `Undone: ${describeEvent(last, config, restored?.strikerId ?? state.strikerId)}` });
   };
 
+  const redo = () => {
+    if (!canRedo(match)) return;
+    app().redo(match.id);
+    feedback.tap();
+    toast.show({ message: 'Redone' });
+  };
+
   const endMatch = async () => {
     const hasFrames = standing.framesCompleted > 0;
     const confirmed = await confirm({
@@ -250,6 +274,12 @@ function Game({ match }: { match: Match }) {
       case 'restartFrame':
         void restart();
         break;
+      case 'redo':
+        redo();
+        break;
+      case 'broadcast':
+        router.push({ pathname: '/broadcast/[id]', params: { id: match.id } });
+        break;
       case 'saveExit':
         goBack();
         break;
@@ -286,7 +316,11 @@ function Game({ match }: { match: Match }) {
 
   // The scoreboard grows into whatever height is left above the controls.
   const estimatedSpace = available - fixedHeight - ballPadHeight(contentWidth, compact);
-  const boardHeight = (boardSpace ?? estimatedSpace) - space.xs - space.md;
+  const room = (boardSpace ?? estimatedSpace) - space.xs - space.md;
+  // The 3D table appears only when every player's card still fits above it.
+  const tableRoom = tableHeight(contentWidth) + space.sm;
+  const withTable = showTable && room - tableRoom >= scoreboardHeight(playerCount);
+  const boardHeight = withTable ? room - tableRoom : room;
 
   return (
     <Screen
@@ -308,6 +342,11 @@ function Game({ match }: { match: Match }) {
             contentContainerStyle={styles.boardContent}
             showsVerticalScrollIndicator={false}>
             <Scoreboard config={config} state={state} wins={standing.wins} width={contentWidth} maxHeight={boardHeight} />
+            {withTable ? (
+              <View style={styles.table}>
+                <Table3D key={frame.number} state={state} width={contentWidth} totalReds={config.totalReds} />
+              </View>
+            ) : null}
           </ScrollView>
         </View>
 
@@ -353,7 +392,10 @@ function Game({ match }: { match: Match }) {
           />
 
           <View style={[styles.actions, { width: contentWidth }]}>
-            <Button label="Undo" icon="undo" size="lg" onPress={undo} disabled={!canUndo(match)} style={styles.side} testID="undo" />
+            <View style={[styles.side, styles.pair]}>
+              <IconButton name="undo" label="Undo" filled onPress={undo} disabled={!canUndo(match)} testID="undo" />
+              <IconButton name="restart" label="Redo" filled onPress={redo} disabled={!canRedo(match)} testID="redo" />
+            </View>
             <Button
               label="End turn"
               icon="endTurn"
@@ -379,6 +421,7 @@ function Game({ match }: { match: Match }) {
         </View>
       </View>
 
+      <Celebration info={party} onDone={endParty} />
       <MenuSheet visible={sheet === 'menu'} config={config} state={state} onClose={() => setSheet(null)} onAction={onMenu} />
       <FoulSheet
         visible={sheet === 'foul'}
@@ -456,5 +499,7 @@ const styles = StyleSheet.create({
   status: { height: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   actions: { flexDirection: 'row', gap: space.sm },
   side: { flex: 1 },
-  main: { flex: 1.5 },
+  pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  table: { marginTop: space.sm },
+  main: { flex: 1.4 },
 });

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AchievementBadge } from '@/components/AchievementBadge';
 import { MatchRow } from '@/components/MatchRow';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -9,7 +10,7 @@ import { useConfirm, usePrompt } from '@/components/ui/Dialog';
 import { goBack, Screen } from '@/components/ui/Screen';
 import { StatGrid } from '@/components/ui/StatGrid';
 import { useToast } from '@/components/ui/Toast';
-import { averagePointsPerFrame, ballsPotted, careerStats, formatDate, winRate } from '@/engine';
+import { achievementProgress, ACHIEVEMENTS, averagePointsPerFrame, ballsPotted, careerStats, formatDate, winRate } from '@/engine';
 import { app, MAX_NAME_LENGTH, PROFILE_COLOURS, useApp } from '@/store';
 import { space, useTheme } from '@/theme';
 import { percent } from '@/utils/format';
@@ -40,6 +41,14 @@ export default function PlayerScreen() {
   const played = matches
     .filter((match) => match.config.players.some((p) => p.profileId === profile.id))
     .sort((a, b) => (b.finishedAt ?? b.updatedAt) - (a.finishedAt ?? a.updatedAt));
+
+  const badges = achievementProgress(matches, profile.id).filter((p) => p.unlockedAt !== null);
+  const recent = [...badges].sort((a, b) => (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0)).slice(0, 3);
+  // Last ten results, newest first.
+  const form = played
+    .filter((m) => m.status === 'finished')
+    .slice(0, 10)
+    .map((m) => (m.winnerIds.length !== 1 ? 'D' : m.config.players.find((p) => p.id === m.winnerIds[0])?.profileId === profile.id ? 'W' : 'L'));
 
   const rename = async () => {
     const name = await prompt({
@@ -91,6 +100,15 @@ export default function PlayerScreen() {
             );
           })}
         </View>
+        {form.length > 0 ? (
+          <View style={styles.form} accessible accessibilityLabel={`Recent form: ${form.join(' ')}`}>
+            {form.map((result, i) => (
+              <View key={i} style={[styles.formBox, { borderColor: result === 'W' ? theme.success : result === 'L' ? theme.danger : theme.border, backgroundColor: theme.surface }]}>
+                <AppText variant="caption" style={styles.formText} maxFontSizeMultiplier={1}>{result}</AppText>
+              </View>
+            ))}
+          </View>
+        ) : null}
         <Button label="Rename" icon="edit" size="sm" onPress={rename} testID="rename-profile" />
       </View>
 
@@ -118,6 +136,14 @@ export default function PlayerScreen() {
         )}
       </View>
 
+      <View style={styles.section}>
+        <SectionTitle>{`Achievements ${badges.length} of ${ACHIEVEMENTS.length}`}</SectionTitle>
+        {recent.map((progress) => (
+          <AchievementBadge key={progress.achievement.id} progress={progress} />
+        ))}
+        <Button label="See all achievements" icon="target" size="sm" onPress={() => router.push({ pathname: '/achievements', params: { player: profile.id } })} testID="player-achievements" />
+      </View>
+
       {played.length > 0 ? (
         <View style={styles.section}>
           <SectionTitle>Matches</SectionTitle>
@@ -140,6 +166,9 @@ export default function PlayerScreen() {
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: space.md, paddingTop: space.sm },
   colours: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
+  form: { flexDirection: 'row', gap: 5, flexWrap: 'wrap', justifyContent: 'center' },
+  formBox: { width: 26, height: 26, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  formText: { fontWeight: '800' },
   swatch: { width: 30, height: 30, borderRadius: 15, borderWidth: 3 },
   section: { gap: space.sm },
 });

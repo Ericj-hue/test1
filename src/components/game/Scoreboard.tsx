@@ -4,9 +4,10 @@ import { Animated, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/AppText';
 import type { FrameState, MatchConfig } from '@/engine';
 import { NATIVE_DRIVER } from '@/hooks/useCloseRequest';
-import { radius, space, tabular, useTheme } from '@/theme';
+import { gradient, radius, space, tabular, useTheme } from '@/theme';
 
 import { MiniBall } from './Ball';
+import { useCountUp } from './CountUp';
 
 interface ScoreboardProps {
   config: MatchConfig;
@@ -154,8 +155,11 @@ function PlayerCard({
           borderWidth: highlighted ? 2 : 1,
           padding: large ? space.md : space.sm,
           opacity: dimmed ? 0.45 : 1,
+          boxShadow: highlighted ? `0px 0px 22px ${theme.accentSoft}, ${theme.glass}` : theme.glass,
         },
+        highlighted && gradient(`linear-gradient(160deg, ${theme.accentSoft} 0%, transparent 70%)`),
       ]}>
+      {highlighted ? <View style={[styles.bar, { backgroundColor: theme.accent }, gradient(theme.metal)]} /> : null}
       <View style={styles.nameRow}>
         {active ? <MiniBall ball="cue" size={large ? 14 : 11} /> : null}
         <AppText
@@ -203,6 +207,7 @@ function PopNumber({ value, size }: { value: number; size: number }) {
   const theme = useTheme();
   const [scale] = useState(() => new Animated.Value(1));
   const previous = useRef(value);
+  const shown = useCountUp(value);
 
   useEffect(() => {
     if (previous.current === value) return;
@@ -217,7 +222,7 @@ function PopNumber({ value, size }: { value: number; size: number }) {
         maxFontSizeMultiplier={1}
         numberOfLines={1}
         style={[styles.score, tabular, { fontSize: size, lineHeight: Math.round(size * 1.08), color: theme.text }]}>
-        {value}
+        {shown}
       </AppText>
     </Animated.View>
   );
@@ -226,6 +231,7 @@ function PopNumber({ value, size }: { value: number; size: number }) {
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, justifyContent: 'center' },
   card: { borderRadius: radius.lg, justifyContent: 'space-between', overflow: 'hidden' },
+  bar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flex: 1, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   frames: { borderRadius: radius.pill, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },

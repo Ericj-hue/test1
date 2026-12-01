@@ -1,19 +1,31 @@
 import { useId, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 
 import { AppText } from '@/components/ui/AppText';
 import { BALL_NAMES, BALL_VALUES, type BallAvailability, type BallId, type BreakBall } from '@/engine';
 import { NATIVE_DRIVER } from '@/hooks/useCloseRequest';
+import { useApp } from '@/store';
 import { BALL_PAINT, noSelect, useTheme } from '@/theme';
+
+import { BALL_IMAGES } from './ballImages';
 
 interface BallProps {
   ball: BallId | 'cue';
   size: number;
 }
 
-/** A shaded snooker ball: lit from the top-left with a soft highlight. */
+/** A photorealistic ball (or a lightweight drawn one on the low graphics setting). */
 export function Ball({ ball, size }: BallProps) {
+  const graphics = useApp((s) => s.settings.graphics);
+  if (graphics !== 'low') {
+    return <Image source={BALL_IMAGES[ball]} style={{ width: size, height: size }} accessible={false} />;
+  }
+  return <DrawnBall ball={ball} size={size} />;
+}
+
+/** A shaded ball: lit from the top-left with a soft highlight. */
+function DrawnBall({ ball, size }: BallProps) {
   const paint = BALL_PAINT[ball];
   // Gradient ids are global to a web page, so every ball needs its own:
   // a shared id can point at a gradient on a hidden screen, which does not paint.
@@ -132,7 +144,7 @@ export function BallButton({ ball, size, availability, onPress, onBlockedPress, 
           style={[
             styles.shadow,
             { width: size, height: size, borderRadius: size / 2 },
-            on && { boxShadow: '0px 7px 12px rgba(0, 0, 0, 0.45)' },
+            on && { boxShadow: '0px 10px 16px rgba(0, 0, 0, 0.6), 0px 0px 18px rgba(255, 236, 190, 0.16)' },
           ]}>
           {gone ? (
             <View
@@ -175,7 +187,7 @@ const styles = StyleSheet.create({
   button: { alignItems: 'center', justifyContent: 'center', ...noSelect },
   shadow: { alignItems: 'center', justifyContent: 'center' },
   valueWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
-  value: { fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
+  value: { fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
   badge: {
     position: 'absolute',
     top: -4,

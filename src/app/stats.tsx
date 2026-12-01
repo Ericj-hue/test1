@@ -4,21 +4,26 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
-import { Avatar, EmptyState, SectionTitle, Segmented } from '@/components/ui/Controls';
+import { Avatar, Chip, EmptyState, SectionTitle } from '@/components/ui/Controls';
 import { Screen } from '@/components/ui/Screen';
 import { StatGrid } from '@/components/ui/StatGrid';
-import { careerStats, winRate, type CareerStats } from '@/engine';
+import { averagePointsPerFrame, careerStats, winRate, type CareerStats } from '@/engine';
 import { useApp } from '@/store';
 import { radius, space, tabular, useTheme } from '@/theme';
 import { percent } from '@/utils/format';
 
-type SortKey = 'wins' | 'rate' | 'break' | 'frames';
+type SortKey = 'wins' | 'rate' | 'break' | 'frames' | 'centuries' | 'fifties' | 'maximums' | 'average' | 'points';
 
 const SORTS: { value: SortKey; label: string }[] = [
   { value: 'wins', label: 'Wins' },
   { value: 'rate', label: 'Win %' },
   { value: 'break', label: 'Break' },
   { value: 'frames', label: 'Frames' },
+  { value: 'fifties', label: '50+' },
+  { value: 'centuries', label: 'Centuries' },
+  { value: 'maximums', label: '147s' },
+  { value: 'average', label: 'Pts / frame' },
+  { value: 'points', label: 'Points' },
 ];
 
 function sortValue(stats: CareerStats, key: SortKey): number {
@@ -31,19 +36,25 @@ function sortValue(stats: CareerStats, key: SortKey): number {
       return stats.highestBreak;
     case 'frames':
       return stats.framesWon;
+    case 'fifties':
+      return stats.breaks50;
+    case 'centuries':
+      return stats.centuries;
+    case 'maximums':
+      return stats.maximums;
+    case 'average':
+      return averagePointsPerFrame(stats);
+    case 'points':
+      return stats.points;
   }
 }
 
 function headline(stats: CareerStats, key: SortKey): string {
   switch (key) {
-    case 'wins':
-      return String(stats.matchesWon);
     case 'rate':
       return percent(winRate(stats));
-    case 'break':
-      return String(stats.highestBreak);
-    case 'frames':
-      return String(stats.framesWon);
+    default:
+      return String(Math.round(sortValue(stats, key)));
   }
 }
 
@@ -102,7 +113,11 @@ export default function StatsScreen() {
 
       <View style={styles.section}>
         <SectionTitle>Leaderboard</SectionTitle>
-        <Segmented label="Sort the leaderboard by" options={SORTS} value={sort} onChange={setSort} />
+        <View style={styles.sorts} accessibilityLabel="Sort the leaderboard by">
+          {SORTS.map((option) => (
+            <Chip key={option.value} label={option.label} selected={sort === option.value} onPress={() => setSort(option.value)} />
+          ))}
+        </View>
         {rows.length === 0 ? (
           <AppText tone="muted">No saved players have finished a match yet.</AppText>
         ) : null}
@@ -114,7 +129,7 @@ export default function StatsScreen() {
             accessibilityLabel={`${index + 1}. ${row.profile.name}`}
             style={({ pressed }) => [
               styles.row,
-              { backgroundColor: theme.surface, borderColor: index === 0 ? theme.accent : theme.border },
+              { backgroundColor: theme.surface, borderColor: index === 0 ? theme.accent : theme.border, boxShadow: theme.glass },
               pressed && { opacity: 0.72 },
             ]}>
             <AppText style={[styles.rank, tabular, { color: index === 0 ? theme.accent : theme.textMuted }]}>{index + 1}</AppText>
@@ -139,6 +154,7 @@ export default function StatsScreen() {
 
 const styles = StyleSheet.create({
   section: { gap: space.sm },
+  sorts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
