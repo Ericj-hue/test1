@@ -11,28 +11,81 @@
     "ios": {
       "bundleIdentifier": "com.ironforge.powerlifting",
       "supportsTablet": true,
-      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.ironforge.powerlifting",
       "versionCode": 1,
-      "adaptiveIcon": { "backgroundColor": "#08090B", "foregroundImage": "./assets/images/adaptive.png" },
+      "adaptiveIcon": {
+        "backgroundColor": "#08090B",
+        "foregroundImage": "./assets/images/adaptive.png"
+      },
       "predictiveBackGestureEnabled": false,
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"]
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
-    "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
     "plugins": [
       "expo-router",
-      ["expo-splash-screen", { "backgroundColor": "#08090B", "image": "./assets/images/splash.png", "imageWidth": 180 }],
-      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false, "enableBackgroundRecording": false }],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#08090B",
+          "image": "./assets/images/splash.png",
+          "imageWidth": 180
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
       "expo-asset",
       "expo-image",
       "expo-font",
-      ["expo-video", { "supportsBackgroundPlayback": false, "supportsPictureInPicture": false }],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
+      ],
       "expo-notifications",
-      ["expo-image-picker", { "photosPermission": "Choose a profile picture or a lifting video.", "cameraPermission": "Record your lifts.", "microphonePermission": "Record sound with your lifting videos." }]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a profile picture or a lifting video.",
+          "cameraPermission": "Record your lifts.",
+          "microphonePermission": "Record sound with your lifting videos."
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": false, "reactCompiler": true },
-    "extra": { "router": { "asyncRoutes": { "web": true } } }
+    "experiments": {
+      "typedRoutes": false,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "dc4da8d8-eadd-4780-872b-e0a1c3f13838"
+      }
+    },
+    "owner": "jo_vd"
   }
 }

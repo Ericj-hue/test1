@@ -28,6 +28,22 @@
       "port": 8090
     },
     {
+      "name": "ironforge-phone",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "ironforge",
+        "run",
+        "start",
+        "--",
+        "--dev-client",
+        "--lan",
+        "--port",
+        "8082"
+      ],
+      "port": 8082
+    },
+    {
       "name": "ironforge-backend",
       "runtimeExecutable": "node",
       "runtimeArgs": [
