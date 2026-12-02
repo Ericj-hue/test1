@@ -6,6 +6,7 @@ import { Platform, View } from 'react-native';
 import { NumField } from '@/components/ProfileForm';
 import { Chips, confirm, go, Head, List, Note, Row, Screen, T, toast, ToggleRow } from '@/components/ui';
 import { fmt, FORMULAS, isHard, loggedSets, XP_LABEL, type XpKind } from '@/engine';
+import { leaveDevice, syncNow } from '@/services/account';
 import { sound } from '@/services/feedback';
 import { outcomeText, saveFile } from '@/services/share';
 import { get, setPrefs, useApp, useData, usePrefs } from '@/store';
@@ -24,6 +25,17 @@ export default function Settings() {
     const rows = loggedSets(Object.values(d.db.workouts).filter((w) => w.status === 'done')).map((s) => [s.date, s.workout.name, d.ex[s.exerciseId]?.name, s.set.kind, s.set.kg, s.set.reps, s.set.rpe, s.set.rir, isHard(s.set) ? s.set.kg * s.set.reps : 0, s.set.notes].map(q).join(','));
     const t = outcomeText(await saveFile('ironforge-sets.csv', ['Date,Session,Exercise,Type,Weight (kg),Reps,RPE,RIR,Volume (kg),Notes', ...rows].join('\n'), 'text/csv'));
     if (t) toast(t);
+  };
+  const erase = async () => {
+    const acc = space !== 'guest' && space !== 'demo';
+    if (acc) await syncNow();
+    const left = get().pending;
+    const msg = space === 'guest' ? `This cannot be undone. ${Object.keys(d.db.workouts).length} sessions will be deleted. Export a backup first if you are not sure.`
+      : acc ? `${left ? `${left} change${left === 1 ? ' has' : 's have'} not synced yet and will be lost. ` : ''}You will be logged out on this device.` : undefined;
+    if (!(await confirm(space === 'demo' ? 'Remove sample data?' : 'Erase all data on this device?', msg, 'Erase', true))) return;
+    await get().wipe();
+    if (acc) await leaveDevice();
+    router.replace(acc ? '/welcome' : '/');
   };
   const restore = async () => {
     try {
@@ -76,7 +88,7 @@ export default function Settings() {
           <Row icon="undo" title="Restore backup" sub="Adds missing records, never overwrites newer ones" onPress={() => void restore()} />
           <Row icon="list" title="Export sets as a spreadsheet" sub="CSV" onPress={() => void csv()} />
           <Row icon="sort" title="Arrange dashboard" sub="At the bottom of Home" onPress={() => go('/')} />
-          <Row icon="trash" danger title={space === 'demo' ? 'Remove sample data' : 'Erase this device'} sub={space === 'demo' ? 'Your own data is not affected' : space === 'guest' ? 'Deletes everything saved here' : 'Removes the copy on this device. Your account keeps its data.'} onPress={() => void confirm(space === 'demo' ? 'Remove sample data?' : 'Erase all data on this device?', space === 'guest' ? `This cannot be undone. ${Object.keys(d.db.workouts).length} sessions will be deleted. Export a backup first if you are not sure.` : undefined, 'Erase', true).then((y) => { if (y) void get().wipe().then(() => router.replace('/')); })} last />
+          <Row icon="trash" danger title={space === 'demo' ? 'Remove sample data' : 'Erase this device'} sub={space === 'demo' ? 'Your own data is not affected' : space === 'guest' ? 'Deletes everything saved here' : 'Removes the copy on this device and logs out. Your account keeps what has synced.'} onPress={() => void erase()} last />
         </List>
       </View>
       <Note>IRONFORGE 1.0. Working weights are shown in {fmt(2.5, p.unit)} steps unless you change the rounding in a program or your plates.</Note>

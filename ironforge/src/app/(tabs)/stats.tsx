@@ -23,7 +23,8 @@ export default function Stats() {
   const [from, setFrom] = useState(addDays(ymd(d.now), -60));
   const [to, setTo] = useState(ymd(d.now));
   const r: Range = days === 0 ? {} : days > 0 ? { from: addDays(ymd(d.now), -days) } : { from: validYmd(from) ? from : undefined, to: validYmd(to) ? to : undefined };
-  const bad = days === -1 && (!validYmd(from) || !validYmd(to) || from > to);
+  const ranged = tab !== 'balance' && tab !== 'compare';
+  const bad = ranged && days === -1 && (!validYmd(from) || !validYmd(to) || from > to);
   const sets = d.sets.filter((s) => inRange(s.date, r));
   const shown = sets.filter(byLift(d.ex, lift));
   const conv = (p: Point[]) => p.map((q) => ({ ...q, y: fromKg(q.y, u) }));
@@ -34,14 +35,14 @@ export default function Stats() {
     <Screen title="Performance lab" back={false} art={art.stats} artHeight={240} sub="Everything here is calculated from what you logged.">
       <View style={{ gap: 10 }}>
         <Chips wrap={false} options={TABS} value={tab} onChange={setTab} />
-        <Chips wrap={false} options={RANGES} value={days} onChange={setDays} />
-        {days === -1 ? <View style={{ flexDirection: 'row', gap: 10 }}><Field style={{ flex: 1 }} label="From" value={from} onChange={setFrom} error={validYmd(from) ? null : 'YYYY-MM-DD'} /><Field style={{ flex: 1 }} label="To" value={to} onChange={setTo} error={validYmd(to) ? (from > to ? 'Must be after the start' : null) : 'YYYY-MM-DD'} /></View> : null}
-        {tab !== 'compare' && tab !== 'balance' ? <Chips wrap={false} options={[{ v: 'day', label: 'Daily' }, { v: 'week', label: 'Weekly' }, { v: 'month', label: 'Monthly' }, { v: 'year', label: 'Yearly' }]} value={b} onChange={setB} /> : null}
+        {ranged ? <Chips wrap={false} options={RANGES} value={days} onChange={setDays} /> : null}
+        {ranged && days === -1 ? <View style={{ flexDirection: 'row', gap: 10 }}><Field style={{ flex: 1 }} label="From" value={from} onChange={setFrom} error={validYmd(from) ? null : 'YYYY-MM-DD'} /><Field style={{ flex: 1 }} label="To" value={to} onChange={setTo} error={validYmd(to) ? (from > to ? 'Must be after the start' : null) : 'YYYY-MM-DD'} /></View> : null}
+        {ranged && tab !== 'body' ? <Chips wrap={false} options={[{ v: 'day', label: 'Daily' }, { v: 'week', label: 'Weekly' }, { v: 'month', label: 'Monthly' }, { v: 'year', label: 'Yearly' }]} value={b} onChange={setB} /> : null}
         {tab !== 'body' && tab !== 'compare' && tab !== 'balance' ? <Chips wrap={false} color={one} options={[{ v: 'all', label: 'All lifts' }, ...LIFTS.map((l) => ({ v: l, label: LIFT_SHORT[l] }))]} value={lift} onChange={(v) => setLift(v as Lift | 'all')} /> : null}
       </View>
       {!d.sets.length ? <Empty icon="stats" title="The lab needs data" text="Log a few sessions and your progression, volume and effort appear here." action="Start a session" onPress={() => go('/train')} /> : bad ? <Note tone="warn">Choose a valid date range.</Note> : tab === 'strength' ? (
         <>
-          <View><Head sub="Best estimated max in each period. Estimates from 1–12 reps.">Strength progression</Head><Panel><LineChart unit={u} series={perLift(e1Series)} /></Panel></View>
+          <View><Head sub="Best estimated max in each period. Estimates from 1–12 reps.">Strength progression</Head><Panel><LineChart unit={u} series={perLift((x, k) => e1Series(x, k, u))} /></Panel></View>
           <Cols min={360}>
             <View><Head sub="Heaviest completed set, record lifts only">Weight progression</Head><Panel><LineChart unit={u} series={perLift(heaviestSeries)} /></Panel></View>
             <View><Head sub="Singles actually lifted">Tested maxes</Head><Panel><LineChart unit={u} series={perLift(testedSeries).map((s) => ({ ...s, dots: true }))} /></Panel></View>
@@ -69,7 +70,7 @@ export default function Stats() {
             <View><Head>Average RPE</Head><Panel><LineChart unit="RPE" series={[{ id: 'r', label: 'Average RPE', color: one, points: rpeSeries(shown, b) }]} format={(y) => String(r1(y))} /></Panel></View>
             <View><Head>Average reps in reserve</Head><Panel><LineChart unit="reps" series={[{ id: 'r', label: 'Reps in reserve', color: one, points: rirSeries(shown, b) }]} format={(y) => String(r1(y))} /></Panel></View>
           </Cols>
-          <View><Head sub="Average load as a share of your best estimate in the 90 days before">Relative intensity</Head><Panel><LineChart unit="%" series={perLift(intensitySeries, false, false)} format={(y) => String(Math.round(y))} /></Panel></View>
+          <View><Head sub="Average load as a share of your best estimate in the 90 days before">Relative intensity</Head><Panel><LineChart unit="%" series={perLift((x, k) => intensitySeries(x, k, d.sets), false, false)} format={(y) => String(Math.round(y))} /></Panel></View>
           <Cols min={300}>{(lift === 'all' ? LIFTS : [lift]).map((l) => { const e = d.records.e1[l]?.kg; return <View key={l}><Head>{`${LIFT_SHORT[l]} zones`}</Head><Panel>{e ? <BarChart height={150} unit="sets" color={LIFT_COLOR[l]} data={intensityZones(sets.filter(byLift(d.ex, l, true)), e).map((z) => ({ label: z.label, y: z.sets }))} /> : <T k="small">No estimate yet.</T>}</Panel></View>; })}</Cols>
         </>
       ) : tab === 'balance' ? <Balance /> : tab === 'body' ? <Body b={b} r={r} /> : <Compare />}
@@ -92,7 +93,7 @@ function Forecasts({ lift }: { lift: Lift | 'all' }) {
       {lift === 'all' ? <Chips wrap={false} color={LIFT_COLOR[k]} options={LIFTS.map((v) => ({ v, label: LIFT_SHORT[v] }))} value={k} onChange={setL} /> : null}
       {f ? (
         <>
-          <LineChart unit={u} bandColor={LIFT_COLOR[k]} band={f.points.map((p) => ({ x: p.x, y: fromKg(p.y, u), lo: fromKg(p.lo, u), hi: fromKg(p.hi, u) }))} series={[{ id: k, label: LIFT_NAME[k], color: LIFT_COLOR[k], points: e1Series(s.filter((x) => x.at > d.now - 120 * 86400000), 'day').map((p) => ({ ...p, y: fromKg(p.y, u) })) }]} />
+          <LineChart unit={u} bandColor={LIFT_COLOR[k]} band={f.points.map((p) => ({ x: p.x, y: fromKg(p.y, u), lo: fromKg(p.lo, u), hi: fromKg(p.hi, u) }))} series={[{ id: k, label: LIFT_NAME[k], color: LIFT_COLOR[k], points: e1Series(s.filter((x) => x.at > d.now - 120 * 86400000), 'day', u).map((p) => ({ ...p, y: fromKg(p.y, u) })) }]} />
           <T k="small">{f.perWeek >= 0 ? 'Rising' : 'Falling'} about {fmt(r1(Math.abs(f.perWeek)), u)} a week, from {f.n} sessions (fit R² {f.r2.toFixed(2)}). {f.r2 < 0.3 ? 'The sessions vary a lot, so this says little.' : 'Progress usually slows with time.'}</T>
         </>
       ) : <T k="small">Needs six sessions over at least four weeks.</T>}
@@ -125,7 +126,7 @@ function Balance() {
   if (have.length < 3) return <Empty icon="compare" title="Needs all three lifts" text="Log or report a best for squat, bench and deadlift to compare them." />;
   const bars = (p: Point[]) => p.map((q) => ({ ...q, y: fromKg(q.y, u) }));
   const index = LIFTS.map((l) => {
-    const e = e1Series(d.sets.filter(byLift(d.ex, l, true)), 'month');
+    const e = e1Series(d.sets.filter(byLift(d.ex, l, true)), 'month', u);
     return { id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: e.map((q) => ({ ...q, y: (q.y / e[0].y) * 100 })) };
   });
   const dna = strengthDna(d.sets, d.ex, d.over, d.prefs.weeklyTarget, d.now);
@@ -137,7 +138,7 @@ function Balance() {
         <View><Head sub="Each lift set to 100 in its first month">Growth compared</Head><Panel><LineChart unit="index" series={index} /></Panel></View>
         <View><Head sub="Against your own best and targets">Profile</Head><Panel><Radar axes={dna.axes} /></Panel></View>
       </Cols>
-      <View><Head>Absolute strength</Head><Panel><LineChart unit={u} series={LIFTS.map((l) => ({ id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: bars(e1Series(d.sets.filter(byLift(d.ex, l, true)), 'month')) }))} /></Panel></View>
+      <View><Head>Absolute strength</Head><Panel><LineChart unit={u} series={LIFTS.map((l) => ({ id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: bars(e1Series(d.sets.filter(byLift(d.ex, l, true)), 'month', u)) }))} /></Panel></View>
       <Note>Leverages differ between lifters, so no split makes a lift weak by itself. Compare each lift with its own history.</Note>
     </>
   );

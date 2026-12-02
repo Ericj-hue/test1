@@ -5,7 +5,7 @@ import { SairaCondensed_600SemiBold } from '@expo-google-fonts/saira-condensed/6
 import { SairaCondensed_700Bold } from '@expo-google-fonts/saira-condensed/700Bold';
 import { SairaCondensed_800ExtraBold } from '@expo-google-fonts/saira-condensed/800ExtraBold';
 import { useFonts } from 'expo-font';
-import { router, Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
+import { router, Stack, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -16,7 +16,7 @@ import { CelebrationHost } from '@/components/Celebration';
 import { Rail } from '@/components/Nav';
 import { Btn, Overlays, T, toast } from '@/components/ui';
 import { startAccount } from '@/services/account';
-import { syncReminders } from '@/services/notify';
+import { onReminderTap, syncReminders } from '@/services/notify';
 import { appStore, useApp } from '@/store';
 import { checkProgress } from '@/store/actions';
 import { c, font, useLayout } from '@/theme';
@@ -61,6 +61,10 @@ function Shell() {
     if (!onboarded) return;
     checkProgress();
     void syncReminders();
+  }, [onboarded]);
+  useEffect(() => {
+    if (!onboarded) return;
+    return onReminderTap((url) => router.push(url as Href));
   }, [onboarded]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>

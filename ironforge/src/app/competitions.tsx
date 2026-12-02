@@ -63,13 +63,30 @@ export function MeetForm({ m, set }: { m: Competition; set: (p: Partial<Competit
     </View>
   );
 }
+/** Returns a message when the meet details are not usable, otherwise null. */
+function meetProblem(m: Competition): string | null {
+  if (!m.name.trim()) return 'Give the competition a name';
+  if (!validYmd(m.date)) return 'Enter the date as YYYY-MM-DD';
+  if (!m.weightClass) return 'Choose a weight class';
+  return null;
+}
+/** Edits a copy and saves it only when the details are valid. */
+export function EditMeet({ m, onClose }: { m: Competition; onClose: () => void }) {
+  const [x, setX] = useState<Competition>(m);
+  const save = () => {
+    const bad = meetProblem(x);
+    if (bad) return toast(bad, 'bad');
+    get().patch('competitions', m.id, { name: x.name.trim(), date: x.date, location: x.location, federation: x.federation, sex: x.sex, weightClass: x.weightClass, equipment: x.equipment, targetTotal: x.targetTotal });
+    onClose();
+  };
+  return <Sheet open onClose={onClose} title="Competition" footer={<Btn title="Save" onPress={save} />}><MeetForm m={x} set={(p) => setX((y) => ({ ...y, ...p }))} /></Sheet>;
+}
 function NewMeet({ onClose }: { onClose: () => void }) {
   const d = useData();
   const [m, setM] = useState<Competition>({ id: makeId(), modifiedAt: 0, name: '', date: addDays(ymd(d.now), 84), federation: d.profile?.federation ?? 'ipf', weightClass: d.profile?.weightClass ?? '', equipment: d.profile?.equipment ?? 'raw', sex: d.profile?.sex, attempts: emptyAttempts(), status: 'planned', prep: PREP_LIST.map((text) => ({ text, done: false })) });
   const save = () => {
-    if (!m.name.trim()) return toast('Give the competition a name', 'bad');
-    if (!validYmd(m.date)) return toast('Enter the date as YYYY-MM-DD', 'bad');
-    if (!m.weightClass) return toast('Choose a weight class', 'bad');
+    const bad = meetProblem(m);
+    if (bad) return toast(bad, 'bad');
     get().put('competitions', { ...m, name: m.name.trim() });
     onClose();
     go(`/competition/${m.id}`);

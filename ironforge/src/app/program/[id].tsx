@@ -68,7 +68,7 @@ export default function ProgramScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {p.active ? <Btn title="Stop program" kind="ghost" onPress={() => void confirm('Stop this program?', 'Your sessions stay in your history. You can restart it later.', 'Stop').then((ok) => { if (ok) { up({ active: false, endedDate: ymd(nowMs()) }); void syncReminders(); } })} /> : <Btn title={p.startDate ? 'Restart program' : 'Start program'} icon="play" disabled={probs.length > 0} onPress={() => setStart(true)} />}
             <Btn title="Duplicate" icon="copy" kind="ghost" onPress={() => { const n = duplicateProgram(p); get().put('programs', n); go(`/program/${n.id}`); toast('Copied'); }} />
-            <Btn title="Delete" icon="trash" kind="danger" onPress={() => void confirm('Delete program?', 'Sessions you logged with it are kept.', 'Delete', true).then((ok) => { if (ok) { get().remove('programs', p.id); router.replace('/programs'); } })} />
+            <Btn title="Delete" icon="trash" kind="danger" onPress={() => void confirm('Delete program?', 'Sessions you logged with it are kept.', 'Delete', true).then((ok) => { if (ok) { get().remove('programs', p.id); void syncReminders(); router.replace('/programs'); } })} />
           </View>
         </>
       ) : tab === 'days' ? <Days p={p} up={up} /> : tab === 'blocks' ? <Blocks p={p} up={up} /> : (

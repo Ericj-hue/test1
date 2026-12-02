@@ -31,7 +31,7 @@ export default function ExerciseScreen() {
       {s.length ? (
         <>
           <Chips wrap={false} options={[{ v: 'day', label: 'Day' }, { v: 'week', label: 'Week' }, { v: 'month', label: 'Month' }, { v: 'year', label: 'Year' }]} value={b} onChange={setB} />
-          <View><Head>Progression</Head><Panel><LineChart unit={u} series={[{ id: 'e', label: 'Estimated max', color: '#F97316', points: conv(e1Series(s, b)) }, { id: 'h', label: 'Heaviest set', color: '#8FA3BF', points: conv(heaviestSeries(s, b)) }]} /></Panel></View>
+          <View><Head>Progression</Head><Panel><LineChart unit={u} series={[{ id: 'e', label: 'Estimated max', color: '#F97316', points: conv(e1Series(s, b, u)) }, { id: 'h', label: 'Heaviest set', color: '#8FA3BF', points: conv(heaviestSeries(s, b)) }]} /></Panel></View>
           <View><Head>Volume</Head><Panel><BarChart unit={u} data={volumeSeries(s, b).slice(-24).map((q) => ({ label: q.label, y: fromKg(q.y, u) }))} /></Panel></View>
           <View><Head>Rep records</Head><List>{Object.entries(rm).sort((p, q) => Number(p[0]) - Number(q[0])).map(([n, q], i, a) => <Row key={n} title={`${n} rep${n === '1' ? '' : 's'}`} sub={niceDate(q.date, true)} right={<T k="num" size={21}>{fmt(q.set.kg, u)}</T>} onPress={() => go(`/session/${q.workout.id}`)} last={i === a.length - 1} />)}</List></View>
           <View><Head>Sessions</Head><List>{ws.map((w, i) => <Row key={w.id} title={niceDate(w.startedAt, true)} sub={w.exercises.filter((q) => q.exerciseId === id).flatMap((q) => q.sets.filter(isHard).map((k) => setText(k, u))).join(', ')} onPress={() => go(`/session/${w.id}`)} last={i === ws.length - 1} />)}</List></View>

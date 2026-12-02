@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { LineChart } from '@/components/charts';
-import { NumField } from '@/components/ProfileForm';
 import { Btn, confirm, Empty, Field, go, Grid, Head, IconBtn, List, Note, Panel, parseNum, Row, Screen, T, toast } from '@/components/ui';
-import { bwStats, FEDERATIONS, fmt, fromKg, fromYmd, niceDate, r1, toKg, toLimit, validYmd, weeklyBw, weightClass, ymd, nowMs } from '@/engine';
+import { bwStats, FEDERATIONS, fmt, fromKg, fromYmd, makeId, niceDate, r1, toKg, toLimit, validYmd, weeklyBw, weightClass, ymd, nowMs } from '@/engine';
 import { get, setProfile, useData, useProfile, useUnit } from '@/store';
 import { giveXp, logDone } from '@/store/actions';
 import { c } from '@/theme';
@@ -35,6 +34,16 @@ export default function BodyweightScreen() {
     }
     toast('Weigh-in saved');
   };
+  const [tgt, setTgt] = useState<string | null>(null);
+  const [tgtErr, setTgtErr] = useState<string | null>(null);
+  const saveTarget = () => {
+    const n = parseNum(tgt ?? '');
+    const t = n === undefined ? undefined : toKg(n, u);
+    if (t === undefined || t < 35 || t > 250) return setTgtErr(`Enter a weight from ${fmt(35, u)} to ${fmt(250, u)}.`);
+    get().put('goals', { ...goal, id: goal?.id ?? makeId(), modifiedAt: 0, kind: 'bodyweight', title: `Bodyweight ${fmt(t, u)}`, target: t });
+    setTgt(null);
+    toast('Target saved');
+  };
   const avg = s.weekAvg ?? s.latest?.kg;
   const fed = [...FEDERATIONS, ...Object.values(d.db.federations)].find((f) => f.id === me.federation) ?? FEDERATIONS[0];
   const lim = avg && me.weightClass ? toLimit(me.weightClass, avg) : null;
@@ -63,7 +72,13 @@ export default function BodyweightScreen() {
       </View>
       <View>
         <Head>Target</Head>
-        <NumField key={goal?.id ?? 'none'} label="Target bodyweight (optional)" value={goal?.target ? fromKg(goal.target, u) : undefined} lo={u === 'kg' ? 35 : 77} hi={u === 'kg' ? 250 : 550} suffix={u} onChange={(n) => { const t = n ? toKg(n, u) : undefined; if (t) get().put('goals', { id: goal?.id ?? 'bw-goal', modifiedAt: 0, kind: 'bodyweight', title: `Bodyweight ${fmt(t, u)}`, target: t }); else if (goal) get().remove('goals', goal.id); }} />
+        <Panel style={{ gap: 10 }}>
+          <Field key={`${u}-${goal?.target ?? ''}`} label="Target bodyweight (optional)" numeric suffix={u} value={tgt ?? (goal?.target ? String(fromKg(goal.target, u)) : '')} onChange={(v) => { setTgt(v); setTgtErr(null); }} placeholder="–" error={tgtErr} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Btn small title="Save target" disabled={tgt === null} onPress={saveTarget} />
+            {goal ? <Btn small kind="ghost" title="Clear target" onPress={() => void confirm('Clear the target?', undefined, 'Clear', true).then((ok) => { if (ok) { get().remove('goals', goal.id); setTgt(null); } })} /> : null}
+          </View>
+        </Panel>
         {goal?.target && avg && Math.abs(avg - goal.target) / avg > 0.05 ? <View style={{ marginTop: 10 }}><Note>For larger changes, a slow rate (under about 1% of bodyweight a week) and advice from a qualified dietitian are the safe route.</Note></View> : null}
       </View>
       {list.length ? <View><Head>History</Head><List>{list.slice(0, 30).map((x, i, a) => <Row key={x.id} title={fmt(x.kg, u)} sub={niceDate(x.date, true)} right={<IconBtn name="trash" label={`Delete ${niceDate(x.date)}`} color={c.mute} size={18} onPress={() => void confirm('Delete this weigh-in?', undefined, 'Delete', true).then((ok) => ok && get().remove('bodyweight', x.id))} />} last={i === a.length - 1} />)}</List></View> : null}

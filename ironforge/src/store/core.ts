@@ -44,8 +44,11 @@ export interface State {
   startDemo(): Promise<void>;
   /** Copies guest records into the open account, then empties the guest area. */
   adoptGuest(): Promise<number>;
-  wipe(): Promise<void>;
+  /** Deletes a space's records on this device (the open one by default). Waits for a running sync first. */
+  wipe(space?: Space): Promise<void>;
   sync(remote: Remote): Promise<boolean>;
+  /** Resolves once no sync is running. */
+  idle(): Promise<void>;
   exportJson(): string;
   importJson(text: string): number;
   flush(): Promise<void>;
@@ -77,6 +80,9 @@ export function createAppStore(kv: KeyValue, now: () => number = Date.now): Stor
     return run;
   };
   const isAccount = (s: Space) => s !== 'guest' && s !== 'demo';
+  /** Bumped whenever the open space changes or is erased, so a sync in flight stops writing. */
+  let epoch = 0;
+  let running: Promise<boolean> | null = null;
 
   async function load(space: Space): Promise<{ db: Db; pending: number; cursor: string | null }> {
     const prefix = `${ROOT}/${space}/`;
@@ -126,6 +132,75 @@ export function createAppStore(kv: KeyValue, now: () => number = Date.now): Stor
       set({ db: { ...get().db, [c]: col } });
     };
 
+    async function runSync(remote: Remote, space: Space): Promise<boolean> {
+      const gen = epoch;
+      const alive = () => get().space === space && epoch === gen;
+      set({ syncing: true, syncError: null });
+      const prefix = `${ROOT}/${space}/`;
+      try {
+        const cursor = await kv.getItem(`${prefix}_cursor`);
+        const since = cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : null;
+        const rows = await remote.pull(since);
+        if (!alive()) return false;
+        let last = cursor;
+        let changed = false;
+        for (const r of rows) {
+          if (!last || Date.parse(r.updated_at) > Date.parse(last)) last = r.updated_at;
+          if (!(COLLECTIONS as string[]).includes(r.c)) continue;
+          const c = r.c as CollectionName;
+          const local = (get().db[c] as Record<string, Doc>)[r.id];
+          const dirty = Number((await kv.getItem(dirtyKey(space, c, r.id))) ?? 0);
+          if (!alive()) return false;
+          if (Math.max(dirty, dirty ? 0 : (local?.modifiedAt ?? 0)) >= r.modified_at && (local || dirty)) continue;
+          const doc = r.deleted || !r.data ? null : ({ ...r.data, id: r.id, modifiedAt: r.modified_at, ...(c === 'videos' && local ? { uri: (local as { uri?: string }).uri } : {}) } as Doc);
+          if (!doc && !local) continue;
+          apply(c, r.id, doc);
+          await enqueue(async () => {
+            if (!alive()) return;
+            if (doc) await kv.setItem(docKey(space, c, r.id), JSON.stringify(doc));
+            else await kv.removeItem(docKey(space, c, r.id));
+            if (dirty) await kv.removeItem(dirtyKey(space, c, r.id));
+          });
+          changed = true;
+        }
+        if (!alive()) return false;
+        if (changed) set({ db: withDefaults(get().db) });
+        await get().flush();
+        if (!alive()) return false;
+        const keys = (await kv.getAllKeys()).filter((k) => k.startsWith(`${prefix}_dirty/`));
+        for (let i = 0; i < keys.length; i += 100) {
+          const batch = await kv.multiGet(keys.slice(i, i + 100));
+          const out: { k: string; at: string | null; row: { c: string; id: string; data: Doc | null; deleted: boolean; modified_at: number } }[] = [];
+          for (const [k, at] of batch) {
+            const [c, ...rest] = k.slice(`${prefix}_dirty/`.length).split('/');
+            const id = rest.join('/');
+            const raw = await kv.getItem(docKey(space, c, id));
+            out.push({ k, at, row: { c, id, data: raw ? strip(c, JSON.parse(raw) as Doc) : null, deleted: !raw, modified_at: Number(at) } });
+          }
+          if (!alive()) return false;
+          await remote.push(out.map((o) => o.row));
+          await enqueue(async () => {
+            if (!alive()) return;
+            for (const o of out) if ((await kv.getItem(o.k)) === o.at) await kv.removeItem(o.k);
+          });
+        }
+        if (!alive()) return false;
+        const left = await enqueue(async () => {
+          if (!alive()) return null;
+          if (last) await kv.setItem(`${prefix}_cursor`, last);
+          return (await kv.getAllKeys()).filter((k) => k.startsWith(`${prefix}_dirty/`)).length;
+        });
+        if (left === null || !alive()) return false;
+        set({ pending: left, lastSync: now() });
+        return changed;
+      } catch (e) {
+        if (alive()) set({ syncError: e instanceof Error ? e.message : 'Could not sync' });
+        return false;
+      } finally {
+        set({ syncing: false });
+      }
+    }
+
     return {
       ready: false,
       space: 'guest',
@@ -157,6 +232,7 @@ export function createAppStore(kv: KeyValue, now: () => number = Date.now): Stor
         save(c, id, null, now());
       },
       async openSpace(space) {
+        epoch++;
         await enqueue(async () => kv.setItem(`${ROOT}/_space`, space));
         const { db, pending } = await load(space);
         set({ space, db, pending, syncError: null, lastSync: null, ready: true });
@@ -190,72 +266,31 @@ export function createAppStore(kv: KeyValue, now: () => number = Date.now): Stor
         });
         return n;
       },
-      async wipe() {
-        const { space } = get();
+      async wipe(target) {
+        await get().idle();
+        const space = target ?? get().space;
+        const open = space === get().space;
+        if (open) epoch++;
         await enqueue(async () => {
           const old = (await kv.getAllKeys()).filter((k) => k.startsWith(`${ROOT}/${space}/`));
           if (old.length) await kv.multiRemove([...old]);
         });
+        if (!open) return;
         if (space === 'guest') set({ db: withDefaults(emptyDb()), pending: 0 });
         else await get().openSpace('guest');
       },
+      async idle() {
+        while (running) await running.catch(() => false);
+      },
 
-      async sync(remote) {
+      sync(remote) {
         const { space, syncing } = get();
-        if (!isAccount(space) || syncing) return false;
-        set({ syncing: true, syncError: null });
-        const prefix = `${ROOT}/${space}/`;
-        try {
-          const cursor = await kv.getItem(`${prefix}_cursor`);
-          const since = cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : null;
-          const rows = await remote.pull(since);
-          if (get().space !== space) return false;
-          let last = cursor;
-          let changed = false;
-          for (const r of rows) {
-            if (!last || Date.parse(r.updated_at) > Date.parse(last)) last = r.updated_at;
-            if (!(COLLECTIONS as string[]).includes(r.c)) continue;
-            const c = r.c as CollectionName;
-            const local = (get().db[c] as Record<string, Doc>)[r.id];
-            const dirty = Number((await kv.getItem(dirtyKey(space, c, r.id))) ?? 0);
-            if (Math.max(dirty, dirty ? 0 : (local?.modifiedAt ?? 0)) >= r.modified_at && (local || dirty)) continue;
-            const doc = r.deleted || !r.data ? null : ({ ...r.data, id: r.id, modifiedAt: r.modified_at, ...(c === 'videos' && local ? { uri: (local as { uri?: string }).uri } : {}) } as Doc);
-            if (!doc && !local) continue;
-            apply(c, r.id, doc);
-            await enqueue(async () => {
-              if (doc) await kv.setItem(docKey(space, c, r.id), JSON.stringify(doc));
-              else await kv.removeItem(docKey(space, c, r.id));
-              if (dirty) await kv.removeItem(dirtyKey(space, c, r.id));
-            });
-            changed = true;
-          }
-          if (changed) set({ db: withDefaults(get().db) });
-          await get().flush();
-          const keys = (await kv.getAllKeys()).filter((k) => k.startsWith(`${prefix}_dirty/`));
-          for (let i = 0; i < keys.length; i += 100) {
-            const batch = await kv.multiGet(keys.slice(i, i + 100));
-            const out: { k: string; at: string | null; row: { c: string; id: string; data: Doc | null; deleted: boolean; modified_at: number } }[] = [];
-            for (const [k, at] of batch) {
-              const [c, ...rest] = k.slice(`${prefix}_dirty/`.length).split('/');
-              const id = rest.join('/');
-              const raw = await kv.getItem(docKey(space, c, id));
-              out.push({ k, at, row: { c, id, data: raw ? strip(c, JSON.parse(raw) as Doc) : null, deleted: !raw, modified_at: Number(at) } });
-            }
-            await remote.push(out.map((o) => o.row));
-            await enqueue(async () => {
-              for (const o of out) if ((await kv.getItem(o.k)) === o.at) await kv.removeItem(o.k);
-            });
-          }
-          if (last) await kv.setItem(`${prefix}_cursor`, last);
-          const left = (await kv.getAllKeys()).filter((k) => k.startsWith(`${prefix}_dirty/`)).length;
-          if (get().space === space) set({ pending: left, lastSync: now() });
-          return changed;
-        } catch (e) {
-          if (get().space === space) set({ syncError: e instanceof Error ? e.message : 'Could not sync' });
-          return false;
-        } finally {
-          set({ syncing: false });
-        }
+        if (!isAccount(space) || syncing || running) return Promise.resolve(false);
+        const run = runSync(remote, space).finally(() => {
+          if (running === run) running = null;
+        });
+        running = run;
+        return run;
       },
 
       exportJson() {
@@ -271,8 +306,10 @@ export function createAppStore(kv: KeyValue, now: () => number = Date.now): Stor
             if (!d || typeof d.id !== 'string' || typeof d.modifiedAt !== 'number' || d.modifiedAt === 0 || d.sample) continue;
             const mine = (get().db[c] as Record<string, Doc>)[d.id];
             if (mine && mine.modifiedAt >= d.modifiedAt) continue;
-            apply(c, d.id, d);
-            save(c, d.id, d, d.modifiedAt);
+            // A record missing here may have been deleted on purpose; stamp it now so the restore beats that deletion when syncing.
+            const doc = !mine && isAccount(get().space) ? { ...d, modifiedAt: Math.max(now(), d.modifiedAt) } : d;
+            apply(c, doc.id, doc);
+            save(c, doc.id, doc, doc.modifiedAt);
             n++;
           }
         set({ db: withDefaults(get().db) });

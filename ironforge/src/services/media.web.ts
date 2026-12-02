@@ -43,6 +43,9 @@ export async function dropVideo(name: string | undefined): Promise<void> {
   if (u) URL.revokeObjectURL(u);
   urls.delete(name);
 }
+export async function videoSize(name: string): Promise<number> {
+  return (await readVideo(name)).size;
+}
 export async function readVideo(name: string): Promise<{ data: Blob; type: string; size: number }> {
   const b = await run<Blob | undefined>('readonly', (s) => s.get(name));
   if (!b) throw new Error('That video is not on this device.');

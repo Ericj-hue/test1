@@ -21,7 +21,7 @@ export default function Equipment() {
   };
   return (
     <Screen title="Equipment" sub="Used by the plate calculator, the logger and weight steps." narrow tint={c.orange} right={<Btn small icon="plus" title="New" onPress={() => setEdit({ ...BUILT_IN_RACKS[0], id: `r${makeId()}`, name: '', active: false })} />}>
-      <List>{racks.map((r, i) => <Row key={r.id} icon="plate" color={active?.id === r.id ? c.orange : c.silver} title={r.name} sub={`${fmt(r.barKg, u)} bar${r.collarKg ? `, ${fmt(r.collarKg, u)} collars` : ''}, smallest jump ${fmt(smallestStep(r), u)}`} right={active?.id === r.id || (!active && r.id === 'gym') ? <Tag color={c.orange}>In use</Tag> : <Btn small kind="ghost" title="Use" onPress={() => use(r)} />} onPress={() => setEdit(r)} last={i === racks.length - 1} />)}</List>
+      <List>{racks.map((r, i) => <Row key={r.id} icon="plate" color={active?.id === r.id ? c.orange : c.silver} title={r.name} sub={`${fmt(r.barKg, u)} bar${r.collarKg ? `, ${fmt(r.collarKg, u)} collars` : ''}, smallest jump ${fmt(smallestStep(r), u)}`} right={active?.id === r.id || (!active && r.id === (u === 'lb' ? 'lb' : 'gym')) ? <Tag color={c.orange}>In use</Tag> : <Btn small kind="ghost" title="Use" onPress={() => use(r)} />} onPress={() => setEdit(r)} last={i === racks.length - 1} />)}</List>
       <Note>Tap one to change the bar, collars or plates. Built-in sets can be edited too; your version replaces them.</Note>
       {edit ? <EditRack r={edit} u={u} onClose={() => setEdit(null)} mine={mine.has(edit.id)} /> : null}
     </Screen>

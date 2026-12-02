@@ -4,9 +4,11 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
+import { dropVideo } from '@/services/media';
 import { appStore, get } from '@/store';
 import type { Remote, RemoteRow } from '@/store/core';
 
@@ -17,8 +19,8 @@ export const client: SupabaseClient | null =
     ? createClient(url, key, { auth: { ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}), autoRefreshToken: true, persistSession: true, detectSessionInUrl: Platform.OS === 'web' } })
     : null;
 
-interface Account { user: { id: string; email: string } | null; online: boolean }
-export const useAccount = create<Account>(() => ({ user: null, online: true }));
+interface Account { user: { id: string; email: string } | null; online: boolean; /** Privacy changes not yet applied online. */ privacyPending: boolean }
+export const useAccount = create<Account>(() => ({ user: null, online: true, privacyPending: false }));
 
 const FRIENDLY: [RegExp, string][] = [
   [/invalid login/i, 'That email and password do not match.'],
@@ -64,12 +66,61 @@ function remote(userId: string): Remote {
   };
 }
 
+/** The community profile with exactly what the privacy switches allow. */
+export function socialPayload(handle: string) {
+  const me = get().db.profile.me;
+  const v = get().db.prefs.me.privacy;
+  return { handle, name: (me.name || handle).slice(0, 40), country: me.country, sex: me.sex, birth_year: me.birthYear, weight_class: me.weightClass, equipment: me.equipment, experience: me.experience, federation: me.federation, visibility: v.profile, leaderboard: v.leaderboard, share_bodyweight: v.shareBodyweight, share_prs: v.sharePrs, share_workouts: v.shareWorkouts };
+}
+const privacyKey = (id: string) => `ironforge/_privacy_dirty/${id}`;
+let privacyChain: Promise<boolean> = Promise.resolve(true);
+/** Sends the current privacy settings, one request at a time, and keeps retrying later until it works. */
+export function pushPrivacy(): Promise<boolean> {
+  const run = privacyChain.then(async () => {
+    const { user } = useAccount.getState();
+    if (!client || !user) return false;
+    // Same guard as sync: never write this space's profile under another login.
+    const { data: s } = await client.auth.getSession();
+    if (s.session?.user.id !== user.id || get().space !== user.id) return false;
+    const stamp = await AsyncStorage.getItem(privacyKey(user.id));
+    if (!stamp) return true;
+    try {
+      const m = await rpc<{ handle: string } | null>('social_me');
+      if (m) await rpc('social_save', { p: socialPayload(m.handle) });
+      if ((await AsyncStorage.getItem(privacyKey(user.id))) === stamp) await AsyncStorage.removeItem(privacyKey(user.id));
+      if (useAccount.getState().user?.id === user.id) useAccount.setState({ privacyPending: false });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  privacyChain = run.catch(() => false);
+  return run;
+}
+/** Call after changing privacy settings while signed in. */
+export async function markPrivacy(): Promise<boolean> {
+  const { user } = useAccount.getState();
+  if (!user) return true;
+  useAccount.setState({ privacyPending: true });
+  await AsyncStorage.setItem(privacyKey(user.id), String(Date.now()));
+  return pushPrivacy();
+}
+async function checkPrivacy() {
+  const { user } = useAccount.getState();
+  if (!user) return;
+  if (await AsyncStorage.getItem(privacyKey(user.id))) {
+    useAccount.setState({ privacyPending: true });
+    void pushPrivacy();
+  } else useAccount.setState({ privacyPending: false });
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 export async function syncNow(): Promise<void> {
   const { user } = useAccount.getState();
   if (!client || !user || get().space !== user.id) return;
   await get().sync(remote(user.id));
   useAccount.setState({ online: !/connection|fetch|network/i.test(get().syncError ?? '') });
+  void checkPrivacy();
 }
 function later(ms = 2500) {
   clearTimeout(timer);
@@ -92,15 +143,51 @@ export async function signIn(email: string, password: string): Promise<void> {
 }
 export async function resetPassword(email: string): Promise<void> {
   if (!client) throw new Error('Online accounts are not set up in this build.');
-  const { error } = await client.auth.resetPasswordForEmail(email.trim());
+  const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL('/reset') });
   if (error) throw new Error(friendly(error));
+}
+/** Opens the session carried by a password reset link. Returns false if the link holds none. */
+export async function openResetLink(link: string | null): Promise<boolean> {
+  if (!client) return false;
+  if (link) {
+    const q = new URLSearchParams(link.replace(/^[^?#]*[?#]?/, '').replace('#', '&'));
+    const code = q.get('code');
+    const access = q.get('access_token');
+    const refresh = q.get('refresh_token');
+    if (q.get('error_description')) throw new Error('That reset link has expired. Ask for a new one.');
+    if (code) {
+      const { error } = await client.auth.exchangeCodeForSession(code);
+      if (error) throw new Error(friendly(error));
+    } else if (access && refresh) {
+      const { error } = await client.auth.setSession({ access_token: access, refresh_token: refresh });
+      if (error) throw new Error(friendly(error));
+    }
+  }
+  const { data } = await client.auth.getSession();
+  return !!data.session;
+}
+export async function setNewPassword(password: string): Promise<void> {
+  if (!client) throw new Error('Online accounts are not set up in this build.');
+  const { data, error } = await client.auth.updateUser({ password });
+  if (error) throw new Error(friendly(error));
+  await enter(data.user.id, data.user.email ?? '');
 }
 async function enter(id: string, email: string): Promise<void> {
   useAccount.setState({ user: { id, email } });
   if (get().space !== id) {
     const guestDone = get().space === 'guest' && get().db.profile.me.onboarded;
     await get().openSpace(id);
+    await get().idle();
     await syncNow();
+    // Without a first download a returning account would look empty and be overwritten by onboarding.
+    if (get().lastSync === null) {
+      const why = get().syncError;
+      await get().openSpace('guest');
+      // A login left behind would show as signed in while training went to the guest space.
+      await client!.auth.signOut({ scope: 'local' }).catch(() => {});
+      useAccount.setState({ user: null });
+      throw new Error(`Could not load your account. ${why ? friendly(new Error(why)) : 'Try again.'}`);
+    }
     if (guestDone) {
       await get().adoptGuest();
       await syncNow();
@@ -108,15 +195,37 @@ async function enter(id: string, email: string): Promise<void> {
   } else void syncNow();
 }
 export async function signOut(): Promise<void> {
+  await get().idle();
   await syncNow();
+  await get().idle();
   if (client) await client.auth.signOut({ scope: 'local' }).catch(() => {});
   useAccount.setState({ user: null });
   await get().openSpace('guest');
 }
-export async function deleteAccount(): Promise<void> {
-  await rpc('delete_my_account');
+/** Ends the session on this device without another sync, e.g. after erasing the account's copy here. */
+export async function leaveDevice(): Promise<void> {
   if (client) await client.auth.signOut({ scope: 'local' }).catch(() => {});
-  await get().wipe();
+  useAccount.setState({ user: null });
+}
+export async function deleteAccount(): Promise<void> {
+  const { user } = useAccount.getState();
+  if (!client || !user) throw new Error('Sign in again to delete your account.');
+  // Stored videos are not removed with the account, so delete them first.
+  const box = client.storage.from('videos');
+  for (;;) {
+    const { data, error } = await box.list(user.id, { limit: 100 });
+    if (error) throw new Error(friendly(error));
+    if (!data?.length) break;
+    const { error: e } = await box.remove(data.map((f) => `${user.id}/${f.name}`));
+    if (e) throw new Error(friendly(e));
+    if (data.length < 100) break;
+  }
+  await rpc('delete_my_account');
+  await client.auth.signOut({ scope: 'local' }).catch(() => {});
+  const mine = get().space === user.id ? Object.values(get().db.videos) : [];
+  await Promise.all(mine.map((v) => dropVideo(v.uri).catch(() => {})));
+  await get().wipe(user.id);
+  if (get().space === user.id) await get().openSpace('guest');
   useAccount.setState({ user: null });
 }
 
@@ -128,7 +237,7 @@ export function startAccount(): () => void {
     const u = data.session?.user;
     if (u) {
       useAccount.setState({ user: { id: u.id, email: u.email ?? '' } });
-      if (get().space === 'guest' && !get().db.profile.me.onboarded) void enter(u.id, u.email ?? '');
+      if (get().space === 'guest' && !get().db.profile.me.onboarded) enter(u.id, u.email ?? '').catch(() => {});
       else void syncNow();
     }
   });
@@ -146,7 +255,7 @@ export function startAccount(): () => void {
   });
   const back = () => void syncNow();
   if (Platform.OS === 'web') window.addEventListener('online', back);
-  const poll = setInterval(() => get().pending > 0 && void syncNow(), 45000);
+  const poll = setInterval(() => (get().pending > 0 || useAccount.getState().privacyPending) && void syncNow(), 45000);
   return () => {
     sub.subscription.unsubscribe();
     un();

@@ -40,7 +40,7 @@ function Hero() {
         <Pressable onPress={() => go('/records')} accessibilityRole="button" accessibilityLabel={d.records.total ? `SBD total ${fmt(d.records.total, u)}` : 'No total yet'}>
           {d.records.total ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-              <CountUp to={fromKg(d.records.total, u)} format={(n) => String(Math.round(n * 2) / 2)} size={big} style={{ fontFamily: font.black, letterSpacing: -2, lineHeight: big * 0.92 }} />
+              <CountUp to={fromKg(d.records.total, u)} format={(n) => String(Math.round(n * 100) / 100)} size={big} style={{ fontFamily: font.black, letterSpacing: -2, lineHeight: big * 0.92 }} />
               <View style={{ paddingBottom: big * 0.1, paddingLeft: 10 }}>
                 <T k="h2" color={c.orange}>{u}</T>
                 <T k="label" color={c.silver}>SBD total</T>
@@ -96,7 +96,7 @@ export function LiftCard({ lift }: { lift: Lift }) {
   const u = useUnit();
   const best = d.records.best[lift];
   const e = d.records.e1[lift];
-  const spark = e1Series(d.sets.filter(byLift(d.ex, lift, true)), 'week').slice(-16);
+  const spark = e1Series(d.sets.filter(byLift(d.ex, lift, true)), 'week', u).slice(-16).map((p) => ({ ...p, y: fromKg(p.y, u) }));
   return (
     <Pressable onPress={() => go(`/lift/${lift}`)} accessibilityRole="button" accessibilityLabel={`${LIFT_SHORT[lift]}: ${best ? fmt(best.kg, u) : 'no record yet'}`} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, flexGrow: 1 })}>
       <Art source={liftArt[lift]} tint={c.card} fade="bottom" position="top center" style={{ borderRadius: 4, borderWidth: 1, borderColor: alpha(LIFT_COLOR[lift], 0.4), minHeight: 270, justifyContent: 'flex-end' }}>
@@ -106,7 +106,7 @@ export function LiftCard({ lift }: { lift: Lift }) {
             <Icon name={lift} size={20} color={LIFT_TEXT[lift]} />
             <T k="h3" color={LIFT_TEXT[lift]}>{LIFT_SHORT[lift]}</T>
           </View>
-          {best ? <CountUp to={fromKg(best.kg, u)} format={(n) => `${Math.round(n * 2) / 2} ${u}`} size={52} style={{ lineHeight: 60 }} /> : <T k="h2" style={{ marginVertical: 12 }}>No record yet</T>}
+          {best ? <CountUp to={fromKg(best.kg, u)} format={(n) => `${Math.round(n * 100) / 100} ${u}`} size={52} style={{ lineHeight: 60 }} /> : <T k="h2" style={{ marginVertical: 12 }}>No record yet</T>}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <T k="small">{best ? (best.source === 'reported' ? 'Reported by you' : `${best.reps === 1 ? 'Tested single' : `${best.reps} reps`}${best.date ? `, ${ago(best.date, d.now)}` : ''}`) : LIFT_TAG[lift]}</T>
@@ -195,7 +195,7 @@ function Chart() {
   const d = useData();
   const u = useUnit();
   const from = d.now - 182 * 86400000;
-  const series = LIFTS.map((l) => ({ id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: e1Series(d.sets.filter(byLift(d.ex, l, true)).filter((s) => s.at > from), 'week').map((p) => ({ ...p, y: fromKg(p.y, u) })) }));
+  const series = LIFTS.map((l) => ({ id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: e1Series(d.sets.filter(byLift(d.ex, l, true)).filter((s) => s.at > from), 'week', u).map((p) => ({ ...p, y: fromKg(p.y, u) })) }));
   return (
     <View>
       <Head sub="Best estimated max each week, last six months" right={<Btn title="Lab" kind="ghost" small onPress={() => go('/stats')} />}>Strength progression</Head>

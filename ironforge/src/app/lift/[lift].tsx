@@ -35,8 +35,7 @@ function Zone({ lift }: { lift: Lift }) {
   const t = trend(main, 8, d.now);
   const pl = plateau(main, lift, 5, d.now);
   const fc = b === 'week' && view === 'e1' ? forecast(main, 6, d.now) : null;
-  const f = view === 'e1' ? e1Series : view === 'heavy' ? heaviestSeries : testedSeries;
-  const pts = f(main, b).map((p) => ({ ...p, y: fromKg(p.y, u) }));
+  const pts = (view === 'e1' ? e1Series(main, b, u) : view === 'heavy' ? heaviestSeries(main, b) : testedSeries(main, b)).map((p) => ({ ...p, y: fromKg(p.y, u) }));
   const rm = d.records.repMax;
   const ids = Object.values(d.ex).filter((x) => x.category === lift && x.main).map((x) => x.id);
   const reps = [1, 2, 3, 4, 5, 6, 8, 10].map((n) => ({ n, s: ids.map((i) => rm[i]?.[n]).filter(Boolean).sort((a, z) => z.set.kg - a.set.kg)[0] }));
@@ -56,7 +55,7 @@ function Zone({ lift }: { lift: Lift }) {
         <View style={{ paddingHorizontal: gutter, paddingBottom: 20, gap: 2 }}>
           <T k="h3" color={LIFT_TEXT[lift]}>{ZONE[lift]}, {LIFT_TAG[lift].toLowerCase()}</T>
           <T k="h1" style={{ fontSize: 44, lineHeight: 46 }}>{LIFT_NAME[lift]}</T>
-          {best ? <CountUp to={fromKg(best.kg, u)} format={(n) => `${Math.round(n * 2) / 2} ${u}`} size={84} style={{ lineHeight: 96 }} /> : <T k="h2">No record yet</T>}
+          {best ? <CountUp to={fromKg(best.kg, u)} format={(n) => `${Math.round(n * 100) / 100} ${u}`} size={84} style={{ lineHeight: 96 }} /> : <T k="h2">No record yet</T>}
           {best ? <T k="small" color={c.silver}>{best.source === 'reported' ? 'Reported by you' : best.source === 'meet' ? 'Lifted in competition' : best.reps === 1 ? 'Tested single' : `Heaviest weight, ${best.reps} reps`}{best.date ? `, ${niceDate(best.date, true)}` : ''}</T> : null}
         </View>
       }

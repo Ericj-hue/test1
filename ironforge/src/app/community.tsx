@@ -60,14 +60,18 @@ export default function Community() {
 }
 
 function useRemote<T>(name: string, args: object = {}) {
-  const [data, setData] = useState<T | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const key = JSON.stringify(args);
-  const load = useCallback(() => {
-    rpc<T>(name, JSON.parse(key) as object).then((x) => { setData(x); setErr(null); }, (e: Error) => setErr(e.message));
-  }, [name, key]);
-  useEffect(load, [load]);
-  return { data, err, load };
+  const key = name + JSON.stringify(args);
+  // Each result remembers what it was asked for, so a board never shows another board's numbers.
+  const [got, setGot] = useState<{ key: string; data: T | null; err: string | null } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    rpc<T>(name, JSON.parse(key.slice(name.length)) as object).then((x) => live && setGot({ key, data: x, err: null }), (e: Error) => live && setGot({ key, data: null, err: e.message }));
+    return () => { live = false; };
+  }, [name, key, tick]);
+  const load = useCallback(() => setTick((t) => t + 1), []);
+  const cur = got?.key === key ? got : null;
+  return { data: cur?.data ?? null, err: cur?.err ?? null, load };
 }
 const Fail = ({ err, load }: { err: string; load: () => void }) => <Empty icon="warn" title="Could not load" text={err} action="Try again" onPress={load} />;
 const act = (p: Promise<unknown>, done: () => void, msg?: string) => p.then(() => { if (msg) toast(msg); done(); }, (e: Error) => toast(e.message, 'bad'));

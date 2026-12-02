@@ -25,6 +25,12 @@ export async function dropVideo(name: string | undefined): Promise<void> {
   const f = new File(folder(), name);
   if (f.exists) f.delete();
 }
+/** Size in bytes, read without loading the file. */
+export async function videoSize(name: string): Promise<number> {
+  const f = new File(folder(), name);
+  if (!f.exists) throw new Error('That video is not on this device.');
+  return f.size ?? 0;
+}
 export async function readVideo(name: string): Promise<{ data: ArrayBuffer; type: string; size: number }> {
   const f = new File(folder(), name);
   const b = await f.bytes();

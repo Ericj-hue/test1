@@ -71,3 +71,33 @@ export async function syncReminders(): Promise<void> {
     // Reminders are optional.
   }
 }
+
+/** Opens the screen a tapped reminder points to, including the one that launched the app. Returns a stop function. */
+export function onReminderTap(open: (url: string) => void): () => void {
+  let stop = () => {};
+  let on = true;
+  const seen = new Set<string>();
+  const handle = (r: import('expo-notifications').NotificationResponse | null) => {
+    const url = r?.notification.request.content.data?.url;
+    const id = r?.notification.request.identifier ?? '';
+    if (!on || typeof url !== 'string' || !url.startsWith('/') || seen.has(id)) return;
+    seen.add(id);
+    open(url);
+  };
+  void load().then((n) => {
+    if (!n || !on) return;
+    try {
+      handle(n.getLastNotificationResponse());
+      // Kept for the whole app process otherwise, so a later subscription would open it again.
+      n.clearLastNotificationResponse();
+      const s = n.addNotificationResponseReceivedListener(handle);
+      stop = () => s.remove();
+    } catch {
+      // Reminders are optional.
+    }
+  });
+  return () => {
+    on = false;
+    stop();
+  };
+}

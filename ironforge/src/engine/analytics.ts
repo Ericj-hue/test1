@@ -1,8 +1,8 @@
-import type { Bodyweight, Exercise, Lift, Muscle, Recovery, Workout } from './types';
+import type { Bodyweight, Exercise, Lift, Muscle, Recovery, Unit, Workout } from './types';
 import { LIFTS } from './types';
 import { isHard, loggedSets, type LoggedSet } from './records';
 import type { FormulaConfig } from './strength';
-import { addDays, DAY, daysBetween, fit, fromYmd, groupBy, maxBy, mean, MONTHS, niceDate, pearson, r1, sum, weekOf, ymd } from './util';
+import { addDays, DAY, daysBetween, fit, fmt, fromYmd, groupBy, maxBy, mean, MONTHS, niceDate, pearson, r1, sum, weekOf, ymd } from './util';
 
 export type Bucket = 'day' | 'week' | 'month' | 'year';
 export interface Point { key: string; label: string; x: number; y: number; n?: number; note?: string }
@@ -31,10 +31,10 @@ function series(sets: LoggedSet[], b: Bucket, f: (g: LoggedSet[]) => number | nu
 export const tonnage = (s: LoggedSet[]) => sum(s.map((x) => x.set.kg * x.set.reps));
 export const volumeSeries = (s: LoggedSet[], b: Bucket) => series(s.filter((x) => isHard(x.set)), b, tonnage);
 export const setCountSeries = (s: LoggedSet[], b: Bucket) => series(s.filter((x) => isHard(x.set)), b, (g) => g.length);
-export const e1Series = (s: LoggedSet[], b: Bucket) =>
+export const e1Series = (s: LoggedSet[], b: Bucket, unit: Unit = 'kg') =>
   series(s.filter((x) => x.e1), b, (g) => Math.max(...g.map((x) => x.e1!)), (g) => {
     const m = maxBy(g, (x) => x.e1!)!;
-    return `${m.set.kg} kg × ${m.set.reps}`;
+    return `${fmt(m.set.kg, unit)} × ${m.set.reps}`;
   });
 export const heaviestSeries = (s: LoggedSet[], b: Bucket) => series(s.filter((x) => isHard(x.set)), b, (g) => Math.max(...g.map((x) => x.set.kg)));
 export const testedSeries = (s: LoggedSet[], b: Bucket) => series(s.filter((x) => x.set.reps === 1 && x.set.kind !== 'warmup'), b, (g) => Math.max(...g.map((x) => x.set.kg)));
@@ -50,13 +50,15 @@ export const rirSeries = (s: LoggedSet[], b: Bucket) => series(s, b, (g) => {
 });
 export const sessionSeries = (s: LoggedSet[], b: Bucket) => series(s, b, (g) => new Set(g.map((x) => x.workout.id)).size);
 
-/** Average load as a share of the best estimated max in the previous 90 days for that movement. */
-export function intensitySeries(sets: LoggedSet[], b: Bucket): Point[] {
+/** Average load as a share of the best estimated max in the previous 90 days for that movement. Pass `all` (unfiltered history) so the baseline is not cut off by a range. */
+export function intensitySeries(sets: LoggedSet[], b: Bucket, all: LoggedSet[] = sets): Point[] {
   const ratio = new Map<LoggedSet, number>();
-  for (const g of Object.values(groupBy(sets, (s) => s.exerciseId)))
+  const want = new Set(sets);
+  const ids = new Set(sets.map((s) => s.exerciseId));
+  for (const g of Object.values(groupBy(all.filter((s) => ids.has(s.exerciseId)), (s) => s.exerciseId)))
     g.forEach((s, i) => {
       const past = g.slice(0, i + 1).filter((p) => p.e1 && s.at - p.at < 90 * DAY);
-      if (past.length && isHard(s.set)) ratio.set(s, (s.set.kg / Math.max(...past.map((p) => p.e1!))) * 100);
+      if (want.has(s) && past.length && isHard(s.set)) ratio.set(s, (s.set.kg / Math.max(...past.map((p) => p.e1!))) * 100);
     });
   return series(sets.filter((s) => ratio.has(s)), b, (g) => mean(g.map((s) => ratio.get(s)!)));
 }

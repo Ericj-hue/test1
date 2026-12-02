@@ -46,7 +46,7 @@ export default function AvatarScreen() {
           const open = isUnlocked(slot, x.id, db.unlocked);
           const by = UNLOCKED_BY[`${slot}:${x.id}`]?.[0];
           return (
-            <Pressable key={x.id} onPress={() => choose(x.id)} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !open }} accessibilityLabel={`${x.label}${open ? '' : `, locked: ${by?.title}`}`} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 140, minHeight: 74, padding: 12, gap: 4, borderRadius: 4, borderWidth: 1, borderColor: on ? c.orange : c.lineStrong, backgroundColor: on ? alpha(c.orange, 0.16) : pressed ? c.raised : c.card, opacity: open ? 1 : 0.62 })}>
+            <Pressable key={x.id} onPress={() => choose(x.id)} accessibilityRole="radio" aria-checked={on} aria-disabled={!open} accessibilityLabel={`${x.label}${open ? '' : `, locked: ${by?.title}`}`} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 140, minHeight: 74, padding: 12, gap: 4, borderRadius: 4, borderWidth: 1, borderColor: on ? c.orange : c.lineStrong, backgroundColor: on ? alpha(c.orange, 0.16) : pressed ? c.raised : c.card, opacity: open ? 1 : 0.62 })}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {x.color ? <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: x.color, borderWidth: 1, borderColor: c.lineStrong }} /> : null}
                 <T k="strong" style={{ flex: 1 }}>{x.label}</T>

@@ -23,7 +23,7 @@ export default function Train() {
         {!active && recent[0] ? <Btn title="Repeat last session" icon="copy" kind="ghost" onPress={() => go(`/workout/${repeatWorkout(recent[0])}`)} style={{ flexGrow: 1 }} /> : null}
       </View>
       <View>
-        <Head sub={p ? (w === null ? `Starts ${p.startDate ? niceDate(p.startDate) : 'when you choose'}` : `${p.name}, week ${w + 1}${weekInfo(p, w).block ? `, ${weekInfo(p, w).block!.name.toLowerCase()} block` : ''}`) : undefined} right={p ? <Btn title="Program" kind="ghost" small onPress={() => go(`/program/${p.id}`)} /> : undefined}>This week</Head>
+        <Head sub={p ? (w === null ? (p.startDate && p.startDate <= ymd(d.now) ? `${p.name}, finished` : `Starts ${p.startDate ? niceDate(p.startDate) : 'when you choose'}`) : `${p.name}, week ${w + 1}${weekInfo(p, w).block ? `, ${weekInfo(p, w).block!.name.toLowerCase()} block` : ''}`) : undefined} right={p ? <Btn title="Program" kind="ghost" small onPress={() => go(`/program/${p.id}`)} /> : undefined}>This week</Head>
         {!p ? <Empty icon="calendar" title="No active program" text="Choose a template or build your own. Working weights are calculated from your training maxes." action="Browse programs" onPress={() => go('/programs')} /> : (
           <List>
             {plan.map((s, i) => (

@@ -51,9 +51,10 @@ export default function Goals() {
 }
 function EditGoal({ g, isNew, onClose }: { g: Goal; isNew: boolean; onClose: () => void }) {
   const u = useUnit();
-  const [x, setX] = useState(g);
+  const autoFor = (y: Goal) => (y.target ? { total: `Total ${fmt(y.target, u)}`, lift: `${y.lift ? LIFT_SHORT[y.lift] : 'Lift'} ${fmt(y.target, u)}`, bodyweight: `Bodyweight ${fmt(y.target, u)}`, relative: `Total ${y.target}x bodyweight`, sessions: `${y.target} sessions`, custom: '' }[y.kind] : '');
+  const [x, setX] = useState(() => (g.title && g.title === autoFor(g) ? { ...g, title: '' } : g));
   const weight = x.kind === 'total' || x.kind === 'lift' || x.kind === 'bodyweight';
-  const auto = x.target ? { total: `Total ${fmt(x.target, u)}`, lift: `${x.lift ? LIFT_SHORT[x.lift] : 'Lift'} ${fmt(x.target, u)}`, bodyweight: `Bodyweight ${fmt(x.target, u)}`, relative: `Total ${x.target}x bodyweight`, sessions: `${x.target} sessions`, custom: '' }[x.kind] : '';
+  const auto = autoFor(x);
   const save = () => {
     if (x.kind !== 'custom' && !x.target) return toast('Enter a target', 'bad');
     if (x.kind === 'lift' && !x.lift) return toast('Choose a lift', 'bad');

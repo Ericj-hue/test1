@@ -5,17 +5,20 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExercisePicker, catColor } from '@/components/ExercisePicker';
+import { NumField } from '@/components/ProfileForm';
 import { Icon } from '@/components/Icon';
 import { Btn, Chips, confirm, Empty, Field, go, IconBtn, parseNum, Screen, Sheet, T, Tag, toast, ToggleRow } from '@/components/ui';
-import { clock, DEFAULT_MAIN, fmt, fromKg, GEAR_LABEL, KIND_LABEL, loadBar, makeId, previousSession, r1, SET_KINDS, smallestStep, suggestWeight, toKg, warmups, type Exercise, type Gear, type SetEntry, type Technique, type Workout, type WorkoutExercise, nowMs } from '@/engine';
+import { BUILT_IN_RACKS, clock, DEFAULT_MAIN, fmt, fromKg, GEAR_LABEL, KIND_LABEL, loadBar, makeId, previousSession, r1, SET_KINDS, smallestStep, suggestWeight, toKg, warmups, type Exercise, type Gear, type Rack, type SetEntry, type Technique, type Workout, type WorkoutExercise, nowMs } from '@/engine';
 import { haptic, sound } from '@/services/feedback';
 import { get, useData, usePrefs, useUnit } from '@/store';
 import { completeSet, finishWorkout, startRest, stopRest, updateSet, useFlow } from '@/store/actions';
 import { alpha, c, font, tabular, useLayout } from '@/theme';
 
-export const activeRack = () => {
-  const r = Object.values(get().db.racks).find((x) => x.active);
-  return r ?? null;
+/** The rack marked in use, else the default for the unit (your edited copy if there is one). */
+export const activeRack = (): Rack => {
+  const { racks, prefs } = get().db;
+  const id = prefs.me.unit === 'lb' ? 'lb' : 'gym';
+  return Object.values(racks).find((x) => x.active) ?? racks[id] ?? BUILT_IN_RACKS.find((b) => b.id === id) ?? BUILT_IN_RACKS[0];
 };
 
 function save(w: Workout, f: (x: WorkoutExercise[]) => WorkoutExercise[]) {
@@ -147,7 +150,7 @@ const SetRow = memo(function SetRow({ s, i, on, u, onPress, onCheck, prev }: { s
         {s.videoId ? <Icon name="video" size={15} color={c.mute} /> : null}
         {s.notes ? <Icon name="edit" size={14} color={c.mute} /> : null}
       </Pressable>
-      <Pressable onPress={onCheck} accessibilityRole="checkbox" accessibilityState={{ checked: s.done }} accessibilityLabel={`Set ${i + 1} done`} hitSlop={4} style={{ width: 54, height: 50, alignItems: 'center', justifyContent: 'center' }}>
+      <Pressable onPress={onCheck} accessibilityRole="checkbox" aria-checked={s.done} accessibilityLabel={`Set ${i + 1} done`} hitSlop={4} style={{ width: 54, height: 50, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ width: 30, height: 30, borderRadius: 4, borderWidth: 1.5, borderColor: s.done ? (s.missed ? c.bad : c.good) : c.lineStrong, backgroundColor: s.done ? (s.missed ? c.bad : c.good) : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{s.done ? <Icon name={s.missed ? 'close' : 'check'} size={18} color="#06130A" width={3} /> : null}</View>
       </Pressable>
     </View>
@@ -167,6 +170,12 @@ export default function WorkoutScreen() {
   const [exMenu, setExMenu] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
   useKeepAwake();
+  const blocked = useFlow((f) => f.blocked);
+  useEffect(() => {
+    if (!blocked || blocked !== id) return;
+    useFlow.setState({ blocked: null });
+    toast(`${get().db.workouts[id]?.name ?? 'This session'} is still open. Finish or discard it before starting another.`, 'info');
+  }, [blocked, id]);
 
   if (!w) return <Screen title="Session not found"><Empty icon="train" title="This session is gone" text="It was deleted or never saved." action="Back to training" onPress={() => router.replace('/train')} /></Screen>;
   const seq = order(w);
@@ -210,6 +219,21 @@ export default function WorkoutScreen() {
     if (!r.ok) return toast(r.error ?? 'Could not finish', 'bad');
     router.replace(`/session/${w.id}`);
   };
+  /** A saved session keeps only ticked sets, as Finish does. */
+  const done = async () => {
+    const open = seq.filter((q) => !q.s.done).length;
+    const exercises = w.exercises.map((x) => ({ ...x, sets: x.sets.filter((q) => q.done) })).filter((x) => x.sets.length);
+    if (!exercises.length) {
+      if (await confirm('Nothing left in this session', 'No sets are ticked. Delete the session?', 'Delete', true)) {
+        get().remove('workouts', w.id);
+        return router.replace('/train');
+      }
+      return;
+    }
+    if (open && !(await confirm('Save changes?', `${open} set${open === 1 ? ' is' : 's are'} not ticked and will be removed.`, 'Save'))) return;
+    if (open || exercises.length !== w.exercises.length) get().put('workouts', { ...w, exercises });
+    router.replace(`/session/${w.id}`);
+  };
   const discard = async () => {
     if (!(await confirm(live ? 'Discard session?' : 'Delete session?', 'This cannot be undone. Records and volume are worked out again without it.', live ? 'Discard' : 'Delete', true))) return;
     stopRest();
@@ -228,7 +252,7 @@ export default function WorkoutScreen() {
           {live ? <Elapsed from={w.startedAt} /> : <T k="label">Editing a saved session</T>}
         </Pressable>
         <IconBtn name="plate" label="Plate calculator" onPress={() => go(`/plates?kg=${cur?.s.kg ?? ''}`)} />
-        <Btn small title={live ? 'Finish' : 'Done'} onPress={() => (live ? void finish() : router.replace(`/session/${w.id}`))} />
+        <Btn small title={live ? 'Finish' : 'Done'} onPress={() => void (live ? finish() : done())} />
       </View>
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: width < 600 ? 12 : 24, gap: 14, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
@@ -261,7 +285,7 @@ export default function WorkoutScreen() {
                         const top = Math.max(0, ...x.sets.map((s) => s.kg));
                         if (!top) return toast('Enter a working weight first', 'info');
                         const rk = activeRack();
-                        patchEx(w, x.id, { sets: [...warmups(top, rk?.barKg ?? 20, rk ? smallestStep(rk) : 2.5).map((s) => ({ id: makeId(), kind: 'warmup' as const, kg: s.kg, reps: s.reps, done: false })), ...x.sets] });
+                        patchEx(w, x.id, { sets: [...warmups(top, rk.barKg, smallestStep(rk)).map((s) => ({ id: makeId(), kind: 'warmup' as const, kg: s.kg, reps: s.reps, done: false })), ...x.sets] });
                         setSel(null);
                       }}
                       accessibilityRole="button" style={({ pressed }) => ({ flex: 1, height: 46, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.raised : 'transparent' })}
@@ -294,9 +318,9 @@ function Console({ w, x, s, i, wide, bottom, onDone, onMore }: { w: Workout; x: 
   const pr = usePrefs();
   const ex = d.ex[x.exerciseId];
   const rk = activeRack();
-  const step = u === 'lb' ? 5 : rk ? smallestStep(rk) : 2.5;
+  const step = u === 'lb' ? 5 : smallestStep(rk);
   const up = (p: Partial<SetEntry>) => updateSet(w.id, x.id, s.id, p);
-  const load = ex?.bar && s.kg >= (rk?.barKg ?? 20) ? loadBar(s.kg, rk ?? { barKg: 20, collarKg: 0, plates: [25, 20, 15, 10, 5, 2.5, 1.25].map((kg) => ({ kg, pairs: 8 })) }) : null;
+  const load = ex?.bar && s.kg >= rk.barKg ? loadBar(s.kg, rk) : null;
   const hint = !s.done && s.kind !== 'warmup' ? suggestWeight(d, x.exerciseId, s.reps || 5, s.target?.rpe ?? 8) : null;
   return (
     <View style={[{ backgroundColor: c.bg2, borderColor: c.lineStrong, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 + bottom, gap: 9 }, wide ? { width: 400, borderLeftWidth: 1, justifyContent: 'flex-start', padding: 22, gap: 16 } : { borderTopWidth: 1 }]}>
@@ -326,7 +350,7 @@ function Console({ w, x, s, i, wide, bottom, onDone, onMore }: { w: Workout; x: 
         {(pr.effort === 'rpe' ? RPES : [0, 1, 2, 3, 4, 5]).map((v) => {
           const on = pr.effort === 'rpe' ? s.rpe === v : s.rir === v;
           return (
-            <Pressable key={v} onPress={() => { haptic('light'); up(pr.effort === 'rpe' ? { rpe: on ? undefined : v, rir: undefined } : { rir: on ? undefined : v, rpe: undefined }); }} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${pr.effort === 'rpe' ? 'RPE' : 'Reps in reserve'} ${v}`} style={{ minWidth: 44, height: 44, borderRadius: 4, borderWidth: 1, borderColor: on ? c.orange : c.lineStrong, backgroundColor: on ? alpha(c.orange, 0.22) : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable key={v} onPress={() => { haptic('light'); up(pr.effort === 'rpe' ? { rpe: on ? undefined : v, rir: undefined } : { rir: on ? undefined : v, rpe: undefined }); }} accessibilityRole="radio" aria-checked={on} accessibilityLabel={`${pr.effort === 'rpe' ? 'RPE' : 'Reps in reserve'} ${v}`} style={{ minWidth: 44, height: 44, borderRadius: 4, borderWidth: 1, borderColor: on ? c.orange : c.lineStrong, backgroundColor: on ? alpha(c.orange, 0.22) : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               <T style={{ fontFamily: font.semi, fontSize: 17, color: on ? '#fff' : c.dim }}>{v}</T>
             </Pressable>
           );
@@ -357,12 +381,12 @@ function SetSheet({ w, x, s, onClose }: { w: Workout; x: WorkoutExercise; s: Set
       <T k="strong">Equipment</T>
       <Chips multi options={(Object.entries(GEAR_LABEL) as [Gear, string][]).map(([v, label]) => ({ v, label }))} value={gear} onChange={(g) => up({ gear: gear.includes(g) ? gear.filter((k) => k !== g) : [...gear, g] })} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Field style={{ flex: 1 }} label="RPE (6–10)" numeric value={s.rpe === undefined ? '' : String(s.rpe)} onChange={(t) => { const n = parseNum(t); if (!t) up({ rpe: undefined }); else if (n !== undefined && n >= 1 && n <= 10) up({ rpe: Math.round(n * 2) / 2 }); }} />
+        <View style={{ flex: 1 }}><NumField label="RPE (6–10)" value={s.rpe} lo={1} hi={10} onChange={(n) => up({ rpe: n === undefined ? undefined : Math.round(n * 2) / 2 })} /></View>
         <Field style={{ flex: 1 }} label="Reps in reserve" numeric value={s.rir === undefined ? '' : String(s.rir)} onChange={(t) => { const n = parseNum(t); if (!t) up({ rir: undefined }); else if (n !== undefined && n <= 10) up({ rir: Math.round(n) }); }} />
         <Field style={{ flex: 1 }} label="Rest (sec)" numeric value={s.rest === undefined ? '' : String(s.rest)} onChange={(t) => { const n = parseNum(t); if (!t) up({ rest: undefined }); else if (n !== undefined && n <= 3600) up({ rest: Math.round(n) }); }} placeholder={String(pr.restSec)} />
       </View>
       <Field label="Notes" value={s.notes ?? ''} onChange={(notes) => up({ notes: notes || undefined })} multiline placeholder="Bar path, depth, speed..." />
-      <ToggleRow title="Missed lift" sub="Kept in the log, never counted as a record" value={!!s.missed} onChange={(v) => up({ missed: v || undefined, done: v ? true : s.done, doneAt: v ? nowMs() : s.doneAt })} last />
+      <ToggleRow title="Missed lift" sub="Kept in the log, never counted as a record" value={!!s.missed} onChange={(v) => up(v ? { missed: true, done: true, doneAt: s.doneAt ?? nowMs() } : { missed: undefined })} last />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Btn small kind="ghost" icon="video" title={vids.length ? `Videos (${vids.length})` : 'Attach video'} onPress={() => { onClose(); go(vids.length ? `/video/${vids[0].id}` : `/videos?set=${s.id}&workout=${w.id}&exercise=${x.exerciseId}&kg=${s.kg}&reps=${s.reps}`); }} />
         <Btn small kind="ghost" icon="copy" title="Duplicate" onPress={() => { patchEx(w, x.id, { sets: [...x.sets.slice(0, i + 1), { ...s, id: makeId(), done: false, doneAt: undefined, missed: undefined, notes: undefined, videoId: undefined }, ...x.sets.slice(i + 1)] }); onClose(); }} />
@@ -412,7 +436,7 @@ function ExerciseSheet({ w, x, onClose, onReplace }: { w: Workout; x: WorkoutExe
           <Chips options={(['close', 'medium', 'wide', 'max'] as const).map((v) => ({ v, label: v === 'max' ? 'Max legal' : v[0].toUpperCase() + v.slice(1) }))} value={t.grip} onChange={(v) => tech({ grip: pick(t.grip, v) })} />
           <T k="strong">Style</T>
           <Chips options={[{ v: 'paused', label: 'Paused' }, { v: 'touch-and-go', label: 'Touch-and-go' }]} value={t.style as string} onChange={(v) => tech({ style: pick(t.style as string, v) as Technique['style'] })} />
-          <Field label="Pause (seconds)" numeric value={t.pauseSec === undefined ? '' : String(t.pauseSec)} onChange={(s) => { const n = parseNum(s); tech({ pauseSec: n !== undefined && n <= 20 ? n : undefined }); }} />
+          <NumField label="Pause (seconds)" value={t.pauseSec} lo={0} hi={20} onChange={(pauseSec) => tech({ pauseSec })} />
           <ToggleRow title="Competition commands" sub="Start, press, rack" value={!!t.commands} onChange={(commands) => tech({ commands })} last />
           <Field label="Arch and setup" value={t.setup ?? ''} onChange={(setup) => tech({ setup })} placeholder="Feet, arch, unrack..." />
         </>

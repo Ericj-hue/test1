@@ -8,7 +8,7 @@ import { Btn, Chips, confirm, Empty, Field, go, Grid, Head, IconBtn, List, Loadi
 import { LIFT_SHORT, LIFTS, makeId, niceDate, type Video } from '@/engine';
 import { barStats } from '@/engine/track';
 import { client, friendly, useAccount } from '@/services/account';
-import { dropVideo, keepBlob, readVideo } from '@/services/media';
+import { dropVideo, keepBlob, readVideo, videoSize } from '@/services/media';
 import { get, useDb } from '@/store';
 import { c, useLayout } from '@/theme';
 
@@ -60,7 +60,7 @@ function Player({ v, url }: { v: Video; url: string }) {
   };
   return (
     <View style={{ gap: 14 }}>
-      <VideoBox player={p} path={v.path?.points} style={{ height: Math.min(520, height * 0.5) }} />
+      <VideoBox player={p} path={v.path?.points} size={v.w && v.h ? { w: v.w, h: v.h } : undefined} style={{ height: Math.min(520, height * 0.5) }} />
       <Controls player={p} />
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}><Field style={{ flex: 1 }} label="Note at this moment" value={text} onChange={setText} placeholder="Hips rise early" max={300} /><Btn small title="Add" disabled={!text.trim()} onPress={add} style={{ minHeight: 52 }} /></View>
       {marks.length ? <List>{marks.map((m, i) => <Row key={m.id} title={m.text} sub={`${m.t.toFixed(2)} s`} icon="clock" onPress={() => { p.pause(); seekTo(p, m.t); }} right={<IconBtn name="trash" label="Delete note" size={18} color={c.mute} onPress={() => get().patch('videos', v.id, { marks: v.marks.filter((x) => x.id !== m.id) })} />} last={i === marks.length - 1} />)}</List> : null}
@@ -87,8 +87,8 @@ function Details({ v, url }: { v: Video; url: string | null }) {
     if (!client || !user || !v.uri) return;
     setBusy(true);
     try {
+      if ((await videoSize(v.uri)) > 200e6) throw new Error('Backups are limited to 200 MB per video.');
       const f = await readVideo(v.uri);
-      if (f.size > 200e6) throw new Error('Backups are limited to 200 MB per video.');
       const path = `${user.id}/${v.id}.mp4`;
       const { error } = await client.storage.from('videos').upload(path, f.data, { contentType: f.type, upsert: true });
       if (error) throw error;

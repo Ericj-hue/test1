@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { art } from '@/art';
-import { MeetForm } from '../competitions';
+import { EditMeet } from '../competitions';
 import { NumField } from '@/components/ProfileForm';
-import { Btn, confirm, Empty, Field, go, Grid, Head, List, Note, Panel, parseNum, Row, Screen, Sheet, T, toast } from '@/components/ui';
-import { attemptProblems, byLift, countdown, dots, FEDERATIONS, fmt, fromKg, ipfGl, LIFT_NAME, LIFTS, makeId, meetResult, niceDate, periodStats, roundTo, schedule, SCORE_VERSIONS, score, splitTarget, suggestAttempts, toKg, toLimit, weightClass, wilks2, addDays, ymd, type Attempt, type Competition, type Lift } from '@/engine';
+import { Btn, confirm, Empty, Field, go, Grid, Head, List, Note, Panel, parseNum, Row, Screen, T, toast } from '@/components/ui';
+import { attemptProblems, byLift, countdown, dots, FEDERATIONS, fmt, fromKg, ipfGl, LIFT_NAME, LIFTS, makeId, meetResult, niceDate, periodStats, roundTo, schedule, SCORE_VERSIONS, score, splitTarget, suggestAttempts, toKg, toLimit, weightClass, wilks2, addDays, ymd, type Attempt, type Competition, type Lift, type Unit } from '@/engine';
 import { outcomeText, shareText } from '@/services/share';
 import { get, useData, useUnit } from '@/store';
 import { bodyweightNow, celebrate, giveXp, logDone, notice } from '@/store/actions';
@@ -56,7 +56,7 @@ export default function CompetitionScreen() {
     const before = d.records.meetTotal?.kg ?? 0;
     const xp = r.total ? giveXp('challenge', `meet-${m.id}`, `${m.name} finished`) : 0;
     if (r.total) {
-      notice('pr', `${m.name}: ${r.total} kg total`, `${r.good} of ${r.taken} attempts good`, `/competition/${m.id}`, `meet-${m.id}`);
+      notice('pr', `${m.name}: ${fmt(r.total, u)} total`, `${r.good} of ${r.taken} attempts good`, `/competition/${m.id}`, `meet-${m.id}`);
       if (r.total > before) celebrate({ id: makeId(), total: r.total, xp, also: [], meet: { id: m.id, name: m.name, total: r.total } });
     }
     logDone();
@@ -90,7 +90,7 @@ export default function CompetitionScreen() {
       {r.bombed.length ? <Note tone="warn" title="No total">Three misses on {r.bombed.map((l) => LIFT_NAME[l].toLowerCase()).join(' and ')}, so there is no total for this meet.</Note> : null}
       <View>
         <Head right={m.status === 'planned' ? <Btn small kind="ghost" title="Suggest" onPress={fill} /> : undefined} sub="Type a weight, then mark good or no lift">Attempts</Head>
-        <View style={{ gap: 12 }}>{LIFTS.map((l) => <LiftAttempts key={l} l={l} m={m} best={best(l)} set={setAtt} />)}</View>
+        <View style={{ gap: 12 }}>{LIFTS.map((l) => <LiftAttempts key={l} l={l} m={m} best={best(l)} set={setAtt} u={u} />)}</View>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         <View style={{ flexGrow: 1, flexBasis: 150 }}><NumField key={`w${u}`} label="Weigh-in" value={bw ? fromKg(bw, u) : undefined} lo={u === 'kg' ? 30 : 66} hi={u === 'kg' ? 300 : 660} suffix={u} onChange={(x) => up({ weighInKg: x ? toKg(x, u) : undefined })} hint={bw ? `Class by weigh-in: ${weightClass(fed, sex, bw)}` : undefined} /></View>
@@ -127,23 +127,23 @@ export default function CompetitionScreen() {
         <Btn title="Share" icon="share" kind="ghost" onPress={() => void share()} />
         <Btn title="Delete" kind="danger" onPress={() => void confirm('Delete competition?', 'Its lifts are removed from your records.', 'Delete', true).then((ok) => { if (ok) { get().remove('competitions', m.id); router.replace('/competitions'); } })} />
       </View>
-      <Sheet open={edit} onClose={() => setEdit(false)} title="Competition" footer={<Btn title="Done" onPress={() => setEdit(false)} />}><MeetForm m={m} set={up} /></Sheet>
+      {edit ? <EditMeet m={m} onClose={() => setEdit(false)} /> : null}
     </Screen>
   );
 }
 
-function LiftAttempts({ l, m, best, set }: { l: Lift; m: Competition; best?: number; set: (l: Lift, i: number, p: Partial<Attempt>) => void }) {
+function LiftAttempts({ l, m, best, set, u }: { l: Lift; m: Competition; best?: number; set: (l: Lift, i: number, p: Partial<Attempt>) => void; u: Unit }) {
   const probs = attemptProblems(m.attempts[l], best);
   return (
     <Panel accent={LIFT_COLOR[l]} style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}><T k="h3" color={LIFT_TEXT[l]} style={{ flex: 1 }}>{LIFT_NAME[l]}</T><T k="label">{best ? `Best ${best} kg` : ''}</T></View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>{m.attempts[l].map((a, i) => <AttemptCell key={i} l={l} i={i} a={a} set={set} />)}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><T k="h3" color={LIFT_TEXT[l]} style={{ flex: 1 }}>{LIFT_NAME[l]}</T><T k="label">{best ? `Best ${fmt(best, u)}` : ''}</T></View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>{m.attempts[l].map((a, i) => <AttemptCell key={i} l={l} i={i} a={a} set={set} u={u} />)}</View>
       {probs.map((p, i) => <T key={i} k="label" color={p.level === 'error' ? '#FF8A8A' : c.warn}>Attempt {p.index + 1}: {p.text}</T>)}
       <Field value={m.attempts[l][2].notes ?? ''} onChange={(notes) => set(l, 2, { notes })} placeholder="Notes on these attempts" />
     </Panel>
   );
 }
-function AttemptCell({ l, i, a, set }: { l: Lift; i: number; a: Attempt; set: (l: Lift, i: number, p: Partial<Attempt>) => void }) {
+function AttemptCell({ l, i, a, set, u }: { l: Lift; i: number; a: Attempt; set: (l: Lift, i: number, p: Partial<Attempt>) => void; u: Unit }) {
   const [text, setText] = useState<string | null>(null);
   const mark = (v: 'good' | 'miss') => set(l, i, { result: a.result === v ? undefined : v });
   const b = (v: 'good' | 'miss', label: string, col: string) => (
@@ -151,7 +151,8 @@ function AttemptCell({ l, i, a, set }: { l: Lift; i: number; a: Attempt; set: (l
   );
   return (
     <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
-      <Field label={`${i + 1}`} numeric suffix="kg" value={text ?? (a.kg === undefined ? '' : String(a.kg))} onChange={(t) => { setText(t); const n = parseNum(t); set(l, i, { kg: n, ...(n === undefined ? { result: undefined } : {}) }); }} onBlur={() => setText(null)} placeholder="–" />
+      <Field label={`${i + 1}`} numeric suffix="kg" value={text ?? (a.kg === undefined ? '' : String(a.kg))} onChange={(t) => { setText(t); const n = parseNum(t); if (!t.trim()) set(l, i, { kg: undefined, result: undefined }); else if (n !== undefined) set(l, i, { kg: n }); }} onBlur={() => setText(null)} placeholder="–" />
+      {u === 'lb' && a.kg ? <T k="label">{fmt(a.kg, u)}</T> : null}
       <View style={{ flexDirection: 'row', gap: 4 }}>{b('good', 'Good', c.good)}{b('miss', 'No', c.bad)}</View>
     </View>
   );

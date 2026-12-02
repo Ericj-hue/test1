@@ -144,6 +144,13 @@ begin
   delete from public.workout_exercises where user_id = new.user_id and workout_id = new.id;
   if not new.deleted and new.data->>'status' = 'done' and coalesce(new.data->>'sample', 'false') <> 'true' and public.num(new.data->>'startedAt', 0, 99999999999999) is not null then
     d := (to_timestamp((new.data->>'startedAt')::numeric / 1000))::date;
+    -- Prefer the lifter's own calendar day, when it is a real date within a day of the UTC one.
+    if new.data->>'date' ~ '^\d{4}-\d{2}-\d{2}$' then
+      begin
+        if abs((new.data->>'date')::date - d) <= 1 then d := (new.data->>'date')::date; end if;
+      exception when others then null;
+      end;
+    end if;
     for x in select * from jsonb_array_elements(case when jsonb_typeof(new.data->'exercises') = 'array' then new.data->'exercises' else '[]'::jsonb end) loop
       continue when x->>'id' is null or x->>'exerciseId' is null;
       insert into public.workout_exercises values (new.user_id, new.id, x->>'id', i, x->>'exerciseId', x->>'superset', x->'technique', left(x->>'notes', 2000)) on conflict do nothing;
@@ -458,10 +465,11 @@ begin
   if f->>'group' is not null and not exists (select 1 from public.group_members where group_id = (f->>'group')::uuid and user_id = me) then raise exception 'You are not in that group'; end if;
   return query execute format($q$
     select jsonb_build_object('rank', rank() over (order by l.%1$I desc), 'id', p.user_id, 'me', p.user_id = $1, 'name', p.name, 'handle', p.handle, 'country', p.country, 'weight_class', p.weight_class, 'equipment', p.equipment, 'sex', p.sex,
-      'experience', p.experience, 'value', l.%1$I, 'total', l.total)
+      'experience', p.experience, 'value', l.%1$I, 'total', case when %1$L in ('relative', 'dots', 'gl') and not (p.share_bodyweight or p.user_id = $1) then null else l.total end)
     from public.leaderboards l join public.social_profiles p using (user_id)
     where p.leaderboard and l.%1$I is not null and not public.is_blocked($1, p.user_id)
-      and (p.user_id = $1 or p.visibility = 'public' or (p.visibility = 'friends' and public.are_friends($1, p.user_id)) or ($2->>'group' is not null and exists (select 1 from public.group_members m where m.group_id = ($2->>'group')::uuid and m.user_id = p.user_id)))
+      and (%1$L <> 'relative' or p.share_bodyweight or p.user_id = $1)
+      and (p.user_id = $1 or p.visibility = 'public' or (p.visibility = 'friends' and public.are_friends($1, p.user_id)) or ($2->>'group' is not null and p.visibility <> 'private' and exists (select 1 from public.group_members m where m.group_id = ($2->>'group')::uuid and m.user_id = p.user_id)))
       and ($2->>'group' is null or exists (select 1 from public.group_members m where m.group_id = ($2->>'group')::uuid and m.user_id = p.user_id))
       and ($2->>'friends' is distinct from 'true' or p.user_id = $1 or public.are_friends($1, p.user_id))
       and ($2->>'weight_class' is null or p.weight_class = $2->>'weight_class') and ($2->>'sex' is null or p.sex = $2->>'sex')
@@ -485,8 +493,8 @@ create or replace function public.post_delete(pid bigint) returns void language 
 create or replace function public.feed() returns setof jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', o.id, 'kind', o.kind, 'body', o.body, 'at', o.created_at, 'me', o.user_id = auth.uid(), 'name', p.name, 'handle', p.handle, 'user', p.user_id)
   from public.posts o join public.social_profiles p using (user_id)
-  where auth.uid() is not null and not public.is_blocked(auth.uid(), o.user_id) and (o.user_id = auth.uid() or public.are_friends(auth.uid(), o.user_id)
-    or (o.audience = 'public' and p.visibility = 'public' and exists (select 1 from public.friends where a = auth.uid() and b = o.user_id and status = 'follow')))
+  where auth.uid() is not null and not public.is_blocked(auth.uid(), o.user_id) and (o.user_id = auth.uid() or (public.can_see(auth.uid(), o.user_id) and (public.are_friends(auth.uid(), o.user_id)
+    or (o.audience = 'public' and p.visibility = 'public' and exists (select 1 from public.friends where a = auth.uid() and b = o.user_id and status = 'follow')))))
   order by o.created_at desc limit 60 $$;
 
 create or replace function public.challenge_create(t text, m text, k text, s date, e date, aud text, rival uuid default null) returns uuid language plpgsql security definer set search_path = '' as $$
@@ -519,7 +527,7 @@ create or replace function public.challenge_value(uid uuid, m text, s date, e da
 create or replace function public.challenge_list() returns setof jsonb language sql stable security definer set search_path = '' as $$
   select to_jsonb(c) - 'owner' || jsonb_build_object('mine', c.owner = auth.uid(), 'joined', exists (select 1 from public.challenge_members where challenge_id = c.id and user_id = auth.uid()),
     'board', (select coalesce(jsonb_agg(jsonb_build_object('name', p.name, 'me', p.user_id = auth.uid(), 'value', public.challenge_value(p.user_id, c.metric, c.starts, c.ends))), '[]')
-      from public.challenge_members m join public.social_profiles p using (user_id) where m.challenge_id = c.id))
+      from public.challenge_members m join public.social_profiles p using (user_id) where m.challenge_id = c.id and (p.user_id = auth.uid() or public.can_see(auth.uid(), p.user_id))))
   from public.challenges c where auth.uid() is not null and c.ends >= current_date - 30 and not public.is_blocked(auth.uid(), c.owner)
     and (exists (select 1 from public.challenge_members where challenge_id = c.id and user_id = auth.uid()) or (c.kind = 'monthly' and c.ends >= current_date and (c.audience = 'public' or public.are_friends(auth.uid(), c.owner))))
   order by c.ends limit 40 $$;

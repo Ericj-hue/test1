@@ -2,39 +2,30 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { Btn, Chips, Field, Head, List, Note, Screen, T, toast, ToggleRow, go } from '@/components/ui';
-import { rpc, useAccount } from '@/services/account';
-import { setPrefs, usePrefs, useProfile } from '@/store';
+import { markPrivacy, pushPrivacy, rpc, socialPayload, useAccount } from '@/services/account';
+import { setPrefs, usePrefs } from '@/store';
 import { c } from '@/theme';
-
-/** Sends the community profile with exactly what the switches allow. */
-export function useSaveSocial() {
-  const me = useProfile();
-  const pr = usePrefs();
-  return (handle: string, v = pr.privacy) =>
-    rpc('social_save', { p: { handle, name: (me.name || handle).slice(0, 40), country: me.country, sex: me.sex, birth_year: me.birthYear, weight_class: me.weightClass, equipment: me.equipment, experience: me.experience, federation: me.federation, visibility: v.profile, leaderboard: v.leaderboard, share_bodyweight: v.shareBodyweight, share_prs: v.sharePrs, share_workouts: v.shareWorkouts } });
-}
 
 export default function Privacy() {
   const pr = usePrefs();
   const user = useAccount((s) => s.user);
-  const saveSocial = useSaveSocial();
+  const pending = useAccount((s) => s.privacyPending);
   const [handle, setHandle] = useState('');
   const [has, setHas] = useState(false);
   const [busy, setBusy] = useState(false);
   const v = pr.privacy;
   useEffect(() => {
-    if (user) rpc<{ handle: string } | null>('social_me').then((m) => { if (m) { setHandle(m.handle); setHas(true); } }, () => {});
+    if (user) rpc<{ handle: string } | null>('social_me').then((m) => { if (m) { setHandle(m.handle); setHas(true); void pushPrivacy(); } }, () => {});
   }, [user]);
   const set = (p: Partial<typeof v>) => {
-    const n = { ...v, ...p };
-    setPrefs({ privacy: n });
-    if (user && has) saveSocial(handle, n).catch((e: Error) => toast(`${e.message} Not updated online yet.`, 'bad'));
+    setPrefs({ privacy: { ...v, ...p } });
+    if (user) void markPrivacy();
   };
   const save = async () => {
     if (!/^[a-z0-9_]{3,20}$/.test(handle)) return toast('Handles are 3–20 letters, numbers or _', 'bad');
     setBusy(true);
     try {
-      await saveSocial(handle);
+      await rpc('social_save', { p: socialPayload(handle) });
       setHas(true);
       toast('Community profile saved');
     } catch (e) {
@@ -44,6 +35,7 @@ export default function Privacy() {
   };
   return (
     <Screen title="Privacy" sub="Everything is private until you change it here." narrow tint={c.orange}>
+      {user && pending ? <Note tone="warn" title="Not applied online yet">Your latest privacy choices are saved here and will be sent when you are back online.</Note> : null}
       {!user ? <Note title="Nothing is online">You are not signed in, so your training exists only on this device.</Note> : (
         <View style={{ gap: 12 }}>
           <Head style={{ marginBottom: 0 }}>Community profile</Head>

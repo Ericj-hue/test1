@@ -77,6 +77,8 @@ export interface WorkoutExercise {
 export interface Workout extends Doc {
   name: string;
   startedAt: number;
+  /** Local calendar day the session was trained (yyyy-mm-dd), so the server files it on the right day. */
+  date?: string;
   endedAt?: number;
   status: 'active' | 'done';
   exercises: WorkoutExercise[];
@@ -189,6 +191,9 @@ export interface Video extends Doc {
   /** Where the file is on this device. Files stay on the device unless uploaded. */
   uri?: string;
   cloudPath?: string;
+  /** Picture size as shown, from the picker. Phones report the track size unrotated. */
+  w?: number;
+  h?: number;
   /** Tracked bar path: [time, x, y] with x and y as fractions of the frame height. */
   path?: { points: [number, number, number][]; plateFrac: number };
 }

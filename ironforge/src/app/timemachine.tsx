@@ -12,6 +12,12 @@ import { c, LIFT_TEXT } from '@/theme';
 
 type Kind = 'workout' | 'week' | 'month' | 'block' | 'meet';
 
+/** Last day of a 'YYYY-MM' month. */
+function monthEnd(k: string): string {
+  const [y, m] = k.split('-').map(Number);
+  return addDays(m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`, -1);
+}
+
 export default function TimeMachine() {
   const d = useData();
   const u = useUnit();
@@ -20,15 +26,15 @@ export default function TimeMachine() {
   const [step, setStep] = useState(0);
   const [play, setPlay] = useState(false);
   const all = doneWorkouts(d.db);
-  const spans: { label: string; from: string; to: string; programId?: string }[] =
-    kind === 'workout' ? all.map((w) => ({ label: `${w.name}, ${niceDate(w.startedAt, true)}`, from: ymd(w.startedAt), to: ymd(w.startedAt) }))
+  const spans: { label: string; from: string; to: string; programId?: string; workoutId?: string }[] =
+    kind === 'workout' ? all.map((w) => ({ label: `${w.name}, ${niceDate(w.startedAt, true)}`, from: ymd(w.startedAt), to: ymd(w.startedAt), workoutId: w.id }))
       : kind === 'week' ? [...new Set(all.map((w) => weekOf(w.startedAt)))].map((k) => ({ label: `Week of ${niceDate(k, true)}`, from: k, to: addDays(k, 6) }))
-        : kind === 'month' ? [...new Set(all.map((w) => ymd(w.startedAt).slice(0, 7)))].map((k) => ({ label: `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`, from: `${k}-01`, to: `${k}-31` }))
+        : kind === 'month' ? [...new Set(all.map((w) => ymd(w.startedAt).slice(0, 7)))].map((k) => ({ label: `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`, from: `${k}-01`, to: monthEnd(k) }))
           : kind === 'block' ? [...Object.values(d.db.cycles)].sort((a, b) => b.start.localeCompare(a.start)).map((x) => ({ label: x.name, from: x.start, to: x.end, programId: x.programId }))
             : Object.values(d.db.competitions).sort((a, b) => b.date.localeCompare(a.date)).map((m) => ({ label: `Preparing for ${m.name}`, from: addDays(m.date, -84), to: m.date }));
   const k = Math.min(i, Math.max(0, spans.length - 1));
   const s = spans[k];
-  const ws = s ? all.filter((w) => inRange(ymd(w.startedAt), s)).reverse() : [];
+  const ws = s ? all.filter((w) => (s.workoutId ? w.id === s.workoutId : inRange(ymd(w.startedAt), s))).reverse() : [];
   const n = Math.min(step, Math.max(0, ws.length - 1));
   const cur = ws[n];
   useEffect(() => {

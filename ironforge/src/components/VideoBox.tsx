@@ -39,10 +39,12 @@ export function useClock(p: VideoPlayer): number {
   return useEvent(p, 'timeUpdate', { currentTime: p.currentTime, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null }).currentTime;
 }
 
-export function VideoBox({ player, style, path, overlay }: { player: VideoPlayer; style?: StyleProp<ViewStyle>; path?: [number, number, number][]; overlay?: React.ReactNode }) {
+/** size: the picture as shown, when known. Phones report the track unrotated, so it wins over the track there. */
+export function VideoBox({ player, style, path, overlay, size }: { player: VideoPlayer; style?: StyleProp<ViewStyle>; path?: [number, number, number][]; overlay?: React.ReactNode; size?: { w: number; h: number } }) {
   const t = useClock(player);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [ratio, setRatio] = useState(9 / 16);
+  const [found, setRatio] = useState(9 / 16);
+  const ratio = size && Platform.OS !== 'web' ? size.w / size.h : found;
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   useEffect(() => {
     const s = player.addListener('videoTrackChange', ({ videoTrack }) => videoTrack?.size?.height && setRatio(videoTrack.size.width / videoTrack.size.height));
@@ -66,7 +68,7 @@ export function VideoBox({ player, style, path, overlay }: { player: VideoPlayer
   const oy = (box.h - vh) / 2;
   return (
     <View ref={host} style={[{ backgroundColor: '#000', borderRadius: 4, overflow: 'hidden' }, style]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <VideoView player={player} style={{ position: 'absolute', left: ox, top: oy, width: vh * ratio, height: vh }} contentFit="contain" nativeControls={false} allowsPictureInPicture={false} playsInline />
+      <VideoView player={player} style={size || Platform.OS === 'web' ? { position: 'absolute', left: ox, top: oy, width: vh * ratio, height: vh } : { position: 'absolute', inset: 0 }} contentFit="contain" nativeControls={false} allowsPictureInPicture={false} playsInline />
       {shown.length > 1 ? (
         <Svg width={box.w} height={box.h} style={{ position: 'absolute', pointerEvents: 'none' }}>
           <Polyline points={shown.map((p) => `${ox + p[1] * vh},${oy + p[2] * vh}`).join(' ')} fill="none" stroke={c.orange} strokeWidth={3} strokeLinejoin="round" />
@@ -94,7 +96,10 @@ export function Controls({ player, onSeek }: { player: VideoPlayer; onSeek?: (t:
   return (
     <View style={{ gap: 6 }}>
       <View
-        accessibilityRole="adjustable" accessibilityLabel={`Position ${clock(t)} of ${clock(d)}`} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: 34, justifyContent: 'center' }}
+        accessible accessibilityRole="adjustable" accessibilityLabel="Position" accessibilityValue={{ text: `${clock(t)} of ${clock(d)}` }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => seek(t + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+        focusable tabIndex={0} {...(Platform.OS === 'web' ? { onKeyDown: (ev: unknown) => { const e = ev as { key: string; preventDefault(): void }; const s = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (s) { e.preventDefault(); seek(t + s); } } } as object : {})}
+        onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: 34, justifyContent: 'center' }}
         onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => seek((e.nativeEvent.locationX / w) * d)} onResponderMove={(e) => seek((e.nativeEvent.locationX / w) * d)}
       >
         <View style={{ height: 5, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 3, pointerEvents: 'none' }}><View style={{ height: 5, width: `${d ? (t / d) * 100 : 0}%`, backgroundColor: c.orange, borderRadius: 3 }} /></View>

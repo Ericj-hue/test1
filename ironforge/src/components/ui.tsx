@@ -217,7 +217,7 @@ export function IconBtn({ name, label, onPress, color = c.text, size = 22, bg, d
 export function Chips<V extends string | number>({ options, value, onChange, multi, wrap = true, color = c.orange }: { options: readonly { v: V; label: string }[]; value: V | V[] | undefined; onChange: (v: V) => void; multi?: boolean; wrap?: boolean; color?: string }) {
   const on = (v: V) => (Array.isArray(value) ? value.includes(v) : value === v);
   const row = options.map((o) => (
-    <Pressable key={String(o.v)} onPress={() => { haptic('light'); onChange(o.v); }} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on(o.v) }} accessibilityLabel={o.label} style={({ pressed }) => ({ minHeight: 42, paddingHorizontal: 14, borderRadius: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on(o.v) ? color : c.lineStrong, backgroundColor: on(o.v) ? alpha(color.length === 7 ? color : c.orange, 0.17) : pressed ? c.raised : 'transparent' })}>
+    <Pressable key={String(o.v)} onPress={() => { haptic('light'); onChange(o.v); }} accessibilityRole={multi ? 'checkbox' : 'radio'} aria-checked={on(o.v)} accessibilityLabel={o.label} style={({ pressed }) => ({ minHeight: 42, paddingHorizontal: 14, borderRadius: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on(o.v) ? color : c.lineStrong, backgroundColor: on(o.v) ? alpha(color.length === 7 ? color : c.orange, 0.17) : pressed ? c.raised : 'transparent' })}>
       <Text maxFontSizeMultiplier={1.3} style={[{ fontFamily: font.medium, fontSize: 14.5, color: on(o.v) ? '#fff' : c.dim }, noSelect]}>{o.label}</Text>
     </Pressable>
   ));
@@ -255,7 +255,7 @@ export const parseNum = (s: string): number | undefined => {
 
 export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <Pressable onPress={() => { haptic('light'); onChange(!value); }} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label} hitSlop={10} style={{ width: 52, height: 30, borderRadius: 15, backgroundColor: value ? c.orange : '#3A3D45', padding: 3 }}>
+    <Pressable onPress={() => { haptic('light'); onChange(!value); }} accessibilityRole="switch" aria-checked={value} accessibilityLabel={label} hitSlop={10} style={{ width: 52, height: 30, borderRadius: 15, backgroundColor: value ? c.orange : '#3A3D45', padding: 3 }}>
       <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff', marginLeft: value ? 22 : 0 }} />
     </Pressable>
   );
@@ -271,7 +271,7 @@ export function Scale({ label, value, onChange, lo, hi, max = 5, min = 1 }: { la
       <T k="strong">{label}</T>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {Array.from({ length: max - min + 1 }, (_, i) => i + min).map((n) => (
-          <Pressable key={n} onPress={() => { haptic('light'); onChange(n); }} accessibilityRole="radio" accessibilityState={{ checked: value === n }} accessibilityLabel={`${label} ${n} of ${max}`} style={{ flex: 1, minHeight: 46, borderRadius: 4, borderWidth: 1, borderColor: value === n ? c.orange : c.lineStrong, backgroundColor: value === n ? alpha(c.orange, 0.2) : c.bg2, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable key={n} onPress={() => { haptic('light'); onChange(n); }} accessibilityRole="radio" aria-checked={value === n} accessibilityLabel={`${label} ${n} of ${max}`} style={{ flex: 1, minHeight: 46, borderRadius: 4, borderWidth: 1, borderColor: value === n ? c.orange : c.lineStrong, backgroundColor: value === n ? alpha(c.orange, 0.2) : c.bg2, alignItems: 'center', justifyContent: 'center' }}>
             <T k="num" size={18} color={value === n ? '#fff' : c.dim}>{n}</T>
           </Pressable>
         ))}
@@ -332,9 +332,18 @@ export function Loading({ text = 'Loading' }: { text?: string }) {
   );
 }
 
+let sheetN = 0;
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ins = useSafeAreaInsets();
   const { wide, height } = useLayout();
+  // A native modal covers everything behind it, so the topmost open sheet shows toasts and questions itself.
+  const [id] = useState(() => ++sheetN);
+  useEffect(() => {
+    if (!open) return;
+    useUi.setState((s) => ({ sheets: [...s.sheets, id] }));
+    return () => useUi.setState((s) => ({ sheets: s.sheets.filter((x) => x !== id) }));
+  }, [open, id]);
+  const top = useUi((s) => s.sheets[s.sheets.length - 1] === id);
   return (
     <Modal visible={open} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.72)' }}>
@@ -348,20 +357,21 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
           {footer ? <View style={{ padding: 14, borderTopWidth: 1, borderColor: c.line }}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
+      {top ? <><ToastView /><AskView /></> : null}
     </Modal>
   );
 }
 
 interface Ask { title: string; text?: string; ok: string; danger?: boolean; resolve: (v: boolean) => void }
-interface UiState { toast: { text: string; tone: 'good' | 'bad' | 'info'; n: number } | null; ask: Ask | null }
-export const useUi = create<UiState>(() => ({ toast: null, ask: null }));
+interface UiState { toast: { text: string; tone: 'good' | 'bad' | 'info'; n: number } | null; ask: Ask | null; sheets: number[] }
+export const useUi = create<UiState>(() => ({ toast: null, ask: null, sheets: [] }));
 let n = 0;
 export const toast = (text: string, tone: 'good' | 'bad' | 'info' = 'good') => useUi.setState({ toast: { text, tone, n: ++n } });
 export const confirm = (title: string, text: string | undefined, ok: string, danger = false) => new Promise<boolean>((resolve) => useUi.setState({ ask: { title, text, ok, danger, resolve } }));
 
-export function Overlays() {
+function ToastView() {
   const ins = useSafeAreaInsets();
-  const { toast: t, ask } = useUi();
+  const t = useUi((s) => s.toast);
   const [a] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!t) return;
@@ -369,32 +379,47 @@ export function Overlays() {
     s.start(({ finished }) => finished && useUi.setState({ toast: null }));
     return () => s.stop();
   }, [t, a]);
+  if (!t) return null;
+  return (
+    <Animated.View accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 16, right: 16, bottom: ins.bottom + 84, alignItems: 'center', opacity: a, pointerEvents: 'none', transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: c.raised, borderWidth: 1, borderColor: c.lineStrong, borderRadius: 4, paddingHorizontal: 16, paddingVertical: 12, maxWidth: 480 }}>
+        <Icon name={t.tone === 'bad' ? 'warn' : t.tone === 'info' ? 'info' : 'check'} size={18} color={t.tone === 'bad' ? c.bad : t.tone === 'info' ? c.silver : c.good} />
+        <T k="body" style={{ flexShrink: 1 }}>{t.text}</T>
+      </View>
+    </Animated.View>
+  );
+}
+
+/** The question card. Inside a sheet it is a plain overlay; on its own it needs its own modal. */
+function AskView({ own }: { own?: boolean }) {
+  const ask = useUi((s) => s.ask);
   const close = (v: boolean) => {
     ask?.resolve(v);
     useUi.setState({ ask: null });
   };
+  const body = (
+    <View style={[{ backgroundColor: 'rgba(0,0,0,0.76)', alignItems: 'center', justifyContent: 'center', padding: 24 }, own ? { flex: 1 } : StyleSheet.absoluteFill]}>
+      <View accessibilityRole="alert" accessibilityViewIsModal style={{ width: '100%', maxWidth: 420, backgroundColor: c.card, borderWidth: 1, borderColor: c.lineStrong, borderRadius: 6, padding: 20, gap: 10 }}>
+        <T k="h2">{ask?.title}</T>
+        {ask?.text ? <T k="body" color={c.dim}>{ask.text}</T> : null}
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+          <Btn title="Cancel" kind="ghost" onPress={() => close(false)} style={{ flex: 1 }} />
+          <Btn title={ask?.ok ?? 'OK'} color={ask?.danger ? '#C92A2A' : c.orange} onPress={() => close(true)} style={{ flex: 1 }} />
+        </View>
+      </View>
+    </View>
+  );
+  if (own) return <Modal visible={!!ask} transparent animationType="fade" onRequestClose={() => close(false)}>{body}</Modal>;
+  return ask ? body : null;
+}
+
+export function Overlays() {
+  const covered = useUi((s) => s.sheets.length > 0);
+  if (covered) return null;
   return (
     <>
-      {t ? (
-        <Animated.View accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 16, right: 16, bottom: ins.bottom + 84, alignItems: 'center', opacity: a, pointerEvents: 'none', transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: c.raised, borderWidth: 1, borderColor: c.lineStrong, borderRadius: 4, paddingHorizontal: 16, paddingVertical: 12, maxWidth: 480 }}>
-            <Icon name={t.tone === 'bad' ? 'warn' : t.tone === 'info' ? 'info' : 'check'} size={18} color={t.tone === 'bad' ? c.bad : t.tone === 'info' ? c.silver : c.good} />
-            <T k="body" style={{ flexShrink: 1 }}>{t.text}</T>
-          </View>
-        </Animated.View>
-      ) : null}
-      <Modal visible={!!ask} transparent animationType="fade" onRequestClose={() => close(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.76)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <View accessibilityRole="alert" style={{ width: '100%', maxWidth: 420, backgroundColor: c.card, borderWidth: 1, borderColor: c.lineStrong, borderRadius: 6, padding: 20, gap: 10 }}>
-            <T k="h2">{ask?.title}</T>
-            {ask?.text ? <T k="body" color={c.dim}>{ask.text}</T> : null}
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <Btn title="Cancel" kind="ghost" onPress={() => close(false)} style={{ flex: 1 }} />
-              <Btn title={ask?.ok ?? 'OK'} color={ask?.danger ? '#C92A2A' : c.orange} onPress={() => close(true)} style={{ flex: 1 }} />
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <ToastView />
+      <AskView own />
     </>
   );
 }

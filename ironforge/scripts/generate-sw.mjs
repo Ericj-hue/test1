@@ -39,7 +39,8 @@ for (const file of walk(dist).sort()) {
   if (SKIP.some((pattern) => pattern.test(relative))) continue;
   hash.update(relative);
   hash.update(readFileSync(file));
-  assets.push('/' + encodeURI(relative));
+  // Spelled exactly as the browser requests it: it keeps the [ ] of route files like [id]-hash.js.
+  assets.push(new URL(relative, 'http://x/').pathname);
 }
 
 const version = hash.digest('hex').slice(0, 12);

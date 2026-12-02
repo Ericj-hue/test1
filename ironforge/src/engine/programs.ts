@@ -68,17 +68,19 @@ export function startDay(p: Program, day: ProgramDay, week: number, exercises: R
         sets.push({ id: makeId(), kind: s.kind, kg, reps: s.reps, rest: s.rest, done: false, target: { kg: l.kg ?? undefined, reps: s.reps, rpe: l.rpe ?? s.rpe, pct: l.pct } });
       }
     }
-    return { id: makeId(), exerciseId: x.exerciseId, superset: x.superset, notes: x.note, restSec: x.sets.find((s) => s.kind !== 'warmup')?.rest, sets };
+    return { id: makeId(), exerciseId: x.exerciseId, superset: x.superset, notes: x.note, sets };
   });
   const plan = list.map((x) => {
     const w = x.sets.filter((s) => s.kind !== 'warmup');
     return { exerciseId: x.exerciseId, sets: w.length, reps: w.reduce((a, s) => a + s.reps, 0), kg: r3(w.reduce((a, s) => a + s.reps * (s.target?.kg ?? 0), 0)) };
   });
-  return { id: makeId(), modifiedAt: now, name: day.name, startedAt: now, status: 'active', exercises: list, programId: p.id, dayId: day.id, week, plan };
+  return { id: makeId(), modifiedAt: now, name: day.name, startedAt: now, date: ymd(now), status: 'active', exercises: list, programId: p.id, dayId: day.id, week, plan };
 }
 
 export interface Scheduled { date: string; day: ProgramDay; week: number; done?: Workout }
 /** The next `days` days of planned sessions. Days without a weekday are spread in order over the week. */
+/** Whether a workout belongs to the program's current run, not an earlier one. */
+export const inRun = (p: Program, w: Workout): boolean => w.programId === p.id && (!p.startDate || ymd(w.startedAt) >= p.startDate);
 export function schedule(p: Program | undefined, workouts: Workout[], from = ymd(Date.now()), days = 14): Scheduled[] {
   if (!p || !p.startDate) return [];
   const out: Scheduled[] = [];
@@ -90,7 +92,7 @@ export function schedule(p: Program | undefined, workouts: Workout[], from = ymd
     const wd = weekdayOf(date);
     p.days.forEach((day, k) => {
       if (spread[k] !== wd) return;
-      out.push({ date, day, week, done: workouts.find((w) => w.status === 'done' && w.programId === p.id && w.dayId === day.id && w.week === week) });
+      out.push({ date, day, week, done: workouts.find((w) => w.status === 'done' && w.programId === p.id && w.dayId === day.id && w.week === week && inRun(p, w)) });
     });
   }
   return out;
@@ -98,7 +100,7 @@ export function schedule(p: Program | undefined, workouts: Workout[], from = ymd
 
 export interface Adherence { planned: number; done: number; sets: number; plannedSets: number; kg: number; plannedKg: number }
 export function adherence(p: Program, workouts: Workout[], upTo = ymd(Date.now())): Adherence {
-  const mine = workouts.filter((w) => w.programId === p.id && w.status === 'done');
+  const mine = workouts.filter((w) => w.status === 'done' && inRun(p, w));
   const planned = p.startDate ? schedule(p, workouts, p.startDate, Math.max(0, Math.min(totalWeeks(p) * 7, daysBetween(p.startDate, upTo) + 1))).length : 0;
   let sets = 0;
   let plannedSets = 0;

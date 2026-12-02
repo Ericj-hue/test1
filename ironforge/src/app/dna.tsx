@@ -37,7 +37,7 @@ export default function Dna() {
         <View><Head sub="Last 12 weeks">Volume mix</Head><Panel><ShareBar data={liftShare(recent, d.ex).map((q) => ({ label: q.key === 'accessory' ? 'Accessories' : LIFT_SHORT[q.key], value: q.kg, color: COL[q.key], text: `${q.sets} sets` }))} /></Panel></View>
         <View><Head>Lift trends</Head><List>{LIFTS.map((l, i) => { const t = trend(d.sets.filter(byLift(d.ex, l, true)), 12, d.now); return <Row key={l} icon={l} color={LIFT_TEXT[l]} title={LIFT_NAME[l]} sub={t.verdict === 'unknown' ? 'Needs more sessions' : `${t.perWeek >= 0 ? '+' : ''}${fmt(r1(t.perWeek), u)} a week over 12 weeks`} right={<T k="strong">{t.verdict === 'unknown' ? '–' : `${t.pct >= 0 ? '+' : ''}${t.pct.toFixed(1)}%`}</T>} onPress={() => go(`/lift/${l}`)} last={i === 2} />; })}</List></View>
       </Cols>
-      <View><Head>Lifetime progression</Head><Panel><LineChart unit={u} series={LIFTS.map((l) => ({ id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: e1Series(d.sets.filter(byLift(d.ex, l, true)), 'month').map((p) => ({ ...p, y: fromKg(p.y, u) })) }))} /></Panel></View>
+      <View><Head>Lifetime progression</Head><Panel><LineChart unit={u} series={LIFTS.map((l) => ({ id: l, label: LIFT_SHORT[l], color: LIFT_COLOR[l], points: e1Series(d.sets.filter(byLift(d.ex, l, true)), 'month', u).map((p) => ({ ...p, y: fromKg(p.y, u) })) }))} /></Panel></View>
     </Screen>
   );
 }

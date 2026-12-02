@@ -253,11 +253,11 @@ export function answer(d: CoachData, question: string): Answer {
       const now = f?.points[0].y;
       if (!f || !now) return { text: 'There is not enough steady data for a trend: I need at least six sessions over four weeks.', evidence: [] };
       if (want <= now) return { text: `Your current estimate is already about ${fmt(r1(now), u)}. Whether you can lift it on the day is something only a planned test shows.`, evidence: [`Trend from ${f.n} sessions`] };
-      if (f.perWeek <= 0.05) return { text: `At the moment the trend is flat, so I cannot give a date for ${fmt(want, u)}. Getting the trend moving comes first.`, evidence: [`${r1(f.perWeek)} kg a week, ${f.n} sessions`] };
+      if (f.perWeek <= 0.05) return { text: `At the moment the trend is flat, so I cannot give a date for ${fmt(want, u)}. Getting the trend moving comes first.`, evidence: [`${fmt(r1(f.perWeek), u)} a week, ${f.n} sessions`] };
       const w = (want - now) / f.perWeek;
-      return { text: w > 52 ? `At the current rate it is more than a year away, too far to predict usefully. Set a nearer target, such as ${fmt(roundTo(now + f.perWeek * 10, 2.5), u)}.` : `If the recent trend held, roughly ${Math.round(w * 0.8)} to ${Math.round(w * 1.6)} weeks. Progress usually slows, so treat the later figure as more likely. This is a trend, not a promise.`, evidence: [`Now about ${fmt(r1(now), u)}, ${r1(f.perWeek)} kg a week, ${f.n} sessions, fit R² ${f.r2.toFixed(2)}`] };
+      return { text: w > 52 ? `At the current rate it is more than a year away, too far to predict usefully. Set a nearer target, such as ${fmt(roundTo(now + f.perWeek * 10, 2.5), u)}.` : `If the recent trend held, roughly ${Math.round(w * 0.8)} to ${Math.round(w * 1.6)} weeks. Progress usually slows, so treat the later figure as more likely. This is a trend, not a promise.`, evidence: [`Now about ${fmt(r1(now), u)}, ${fmt(r1(f.perWeek), u)} a week, ${f.n} sessions, fit R² ${f.r2.toFixed(2)}`] };
     }
-    return { text: `Your total from best lifts is ${fmt(d.records.total, u)}, so ${fmt(want, u)} needs ${fmt(Math.max(0, r1(want - d.records.total)), u)} more. ${LIFTS.map((l) => ({ l, p: trend(d.sets.filter(byLift(d.ex, l, true)), 8, d.now) })).filter((x) => x.p.verdict === 'rising').map((x) => `${LIFT_NAME[x.l]} is rising about ${r1(x.p.perWeek)} kg a week.`).join(' ') || 'No lift shows a clear upward trend right now.'}`, evidence: ['Best completed lifts'] };
+    return { text: `Your total from best lifts is ${fmt(d.records.total, u)}, so ${fmt(want, u)} needs ${fmt(Math.max(0, r1(want - d.records.total)), u)} more. ${LIFTS.map((l) => ({ l, p: trend(d.sets.filter(byLift(d.ex, l, true)), 8, d.now) })).filter((x) => x.p.verdict === 'rising').map((x) => `${LIFT_NAME[x.l]} is rising about ${fmt(r1(x.p.perWeek), u)} a week.`).join(' ') || 'No lift shows a clear upward trend right now.'}`, evidence: ['Best completed lifts'] };
   }
   if (/volume|sets|workload/.test(q)) {
     const v = baseline(d, lift ?? 'all');
@@ -272,7 +272,7 @@ export function answer(d: CoachData, question: string): Answer {
     const b = bwStats(Object.values(d.db.bodyweight), d.now);
     if (!b.latest) return { text: 'You have not logged your bodyweight yet.', evidence: [] };
     const lim = d.profile?.weightClass ? toLimit(d.profile.weightClass, b.weekAvg ?? b.latest.kg) : null;
-    return { text: `Latest ${fmt(b.latest.kg, u)}${b.weekAvg ? `, 7-day average ${fmt(r1(b.weekAvg), u)}` : ''}${b.ratePerWeek !== null ? `, changing about ${r1(b.ratePerWeek)} kg a week` : ''}. ${lim !== null ? (lim >= 0 ? `${fmt(r1(lim), u)} under your ${d.profile!.weightClass} kg class limit.` : `${fmt(r1(-lim), u)} over your ${d.profile!.weightClass} kg class limit. For anything more than a small, slow change, talk to a qualified dietitian.`) : ''}`, evidence: [`${b.n} weigh-ins`] };
+    return { text: `Latest ${fmt(b.latest.kg, u)}${b.weekAvg ? `, 7-day average ${fmt(r1(b.weekAvg), u)}` : ''}${b.ratePerWeek !== null ? `, changing about ${fmt(r1(b.ratePerWeek), u)} a week` : ''}. ${lim !== null ? (lim >= 0 ? `${fmt(r1(lim), u)} under your ${d.profile!.weightClass} kg class limit.` : `${fmt(r1(-lim), u)} over your ${d.profile!.weightClass} kg class limit. For anything more than a small, slow change, talk to a qualified dietitian.`) : ''}`, evidence: [`${b.n} weigh-ins`] };
   }
   if (lift || /stall|plateau|stuck|progress/.test(q)) {
     const ls = lift ? [lift] : LIFTS;

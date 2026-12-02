@@ -1,13 +1,14 @@
 /** What happens when the athlete does something: saving, records, XP, achievements, notices. */
 import { create } from 'zustand';
 
-import { ACHIEVEMENT_BY_ID, ACHIEVEMENTS, achievementCtx, addDays, award, computeRecords, currentWeek, dailyMissions, dots, earned, lastWeek, makeId, overview, previousSession, rankFor, recordsForSet, schedule, startDay, totalXp, weeklyChallenges, weekOf, weekTargetMet, ymd, type Achievement, type Db, type Notice, type Program, type ProgramDay, type Rank, type RecordEvent, type SetEntry, type Workout, type XpKind } from '@/engine';
+import { ACHIEVEMENT_BY_ID, ACHIEVEMENTS, achievementCtx, addDays, award, computeRecords, currentWeek, dailyMissions, dots, earned, inRun, lastWeek, makeId, overview, previousSession, rankFor, recordsForSet, schedule, startDay, totalXp, weeklyChallenges, weekOf, weekTargetMet, ymd, type Achievement, type Db, type Notice, type Program, type ProgramDay, type Rank, type RecordEvent, type SetEntry, type Workout, type WorkoutExercise, type XpKind } from '@/engine';
 import { haptic, sound } from '@/services/feedback';
 import { derive, get } from '.';
 
 export interface Celebration { id: string; record?: RecordEvent; achievement?: Achievement; rank?: Rank; total: number; xp: number; also: RecordEvent[]; meet?: { id: string; name: string; total: number } }
-interface Flow { queue: Celebration[]; restUntil: number | null; restTotal: number }
-export const useFlow = create<Flow>(() => ({ queue: [], restUntil: null, restTotal: 0 }));
+/** `blocked` names a session that was opened instead of starting a new one. */
+interface Flow { queue: Celebration[]; restUntil: number | null; restTotal: number; blocked: string | null }
+export const useFlow = create<Flow>(() => ({ queue: [], restUntil: null, restTotal: 0, blocked: null }));
 /** Records come first; ranks and trophies they lead to follow. */
 export const celebrate = (x: Celebration) => useFlow.setState((s) => ({ queue: x.record || x.meet ? [...s.queue.filter((q) => q.record || q.meet), x, ...s.queue.filter((q) => !q.record && !q.meet)] : [...s.queue, x] }));
 export const nextCelebration = () => useFlow.setState((s) => ({ queue: s.queue.slice(1) }));
@@ -59,7 +60,8 @@ export function checkAchievements(): Achievement[] {
 /** Missions, weekly target, streak milestones. Safe to call often: everything is awarded once. */
 export function checkProgress() {
   const { db } = get();
-  const p = Object.values(db.programs).find((x) => x.active);
+  finishedProgram(Object.values(db.programs).find((x) => x.active)?.id);
+  const p = Object.values(get().db.programs).find((x) => x.active);
   const today = schedule(p, Object.values(db.workouts), ymd(Date.now()), 1);
   for (const m of dailyMissions(db, today.length > 0)) if (m.done && giveXp('mission', m.id, m.title)) notice('challenge', 'Mission complete', m.title, '/missions', `m-${m.id}`);
   const week = schedule(p, Object.values(db.workouts), weekOf(Date.now()), 7).length;
@@ -78,14 +80,19 @@ export const doneWorkouts = (db: Db): Workout[] => Object.values(db.workouts).fi
 export function beginEmpty(name = 'Training session'): string {
   const a = activeWorkout(get().db);
   if (a) return a.id;
-  const w: Workout = { id: makeId(), modifiedAt: 0, name, startedAt: Date.now(), status: 'active', exercises: [] };
+  const w: Workout = { id: makeId(), modifiedAt: 0, name, startedAt: Date.now(), date: ymd(Date.now()), status: 'active', exercises: [] };
   get().put('workouts', w);
   return w.id;
+}
+/** Opens the unfinished session instead, and says so. */
+function blocked(a: Workout): string {
+  useFlow.setState({ blocked: a.id });
+  return a.id;
 }
 export function beginDay(p: Program, day: ProgramDay, week?: number): string {
   const { db } = get();
   const a = activeWorkout(db);
-  if (a) return a.id;
+  if (a) return blocked(a);
   const d = derive(db);
   const last = (id: string) => previousSession(Object.values(db.workouts), id, Date.now())?.sets ?? null;
   const w = startDay(p, day, week ?? currentWeek(p) ?? 0, d.ex, d.cfg, last);
@@ -94,18 +101,19 @@ export function beginDay(p: Program, day: ProgramDay, week?: number): string {
 }
 export function repeatWorkout(src: Workout): string {
   const a = activeWorkout(get().db);
-  if (a) return a.id;
+  if (a) return blocked(a);
   const w: Workout = {
-    id: makeId(), modifiedAt: 0, name: src.name, startedAt: Date.now(), status: 'active',
-    exercises: src.exercises.map((x) => ({ ...x, id: makeId(), sets: x.sets.map((s) => ({ id: makeId(), kind: s.kind, kg: s.kg, reps: s.reps, rest: s.rest, gear: s.gear, done: false, target: { kg: s.kg, reps: s.reps, rpe: s.rpe } })) })),
+    id: makeId(), modifiedAt: 0, name: src.name, startedAt: Date.now(), date: ymd(Date.now()), status: 'active',
+    exercises: src.exercises.map((x) => ({ ...x, id: makeId(), sets: x.sets.map((s) => ({ id: makeId(), kind: s.kind, kg: s.kg, reps: s.reps, gear: s.gear, done: false, target: { kg: s.kg, reps: s.reps, rpe: s.rpe } })) })),
     plan: src.exercises.map((x) => { const g = x.sets.filter((s) => s.kind !== 'warmup'); return { exerciseId: x.exerciseId, sets: g.length, reps: g.reduce((n, s) => n + s.reps, 0), kg: g.reduce((n, s) => n + s.reps * s.kg, 0) }; }),
   };
   get().put('workouts', w);
   return w.id;
 }
 
-export const validSet = (s: Pick<SetEntry, 'kg' | 'reps'>): string | null => {
-  if (!(s.kg > 0)) return 'Enter a weight first.';
+/** `bodyweight` allows 0 kg added, for movements without a barbell. */
+export const validSet = (s: Pick<SetEntry, 'kg' | 'reps'>, bodyweight = false): string | null => {
+  if (!(s.kg > 0) && !(bodyweight && s.kg === 0)) return 'Enter a weight first.';
   if (s.kg > 600) return 'That weight is over 600 kg. Check it and try again.';
   if (!Number.isInteger(s.reps) || s.reps < 1) return 'Enter at least 1 rep.';
   if (s.reps > 100) return 'That is over 100 reps. Check it and try again.';
@@ -131,24 +139,32 @@ export function completeSet(wid: string, xid: string, sid: string): string | nul
   const x = w?.exercises.find((e) => e.id === xid);
   const s = x?.sets.find((e) => e.id === sid);
   if (!w || !x || !s) return 'That set no longer exists.';
+  const saved = w.status === 'done';
   if (s.done) {
-    updateSet(wid, xid, sid, { done: false, doneAt: undefined, missed: undefined });
+    // A saved session keeps the set's time, so fixing a mistake does not make it recent.
+    updateSet(wid, xid, sid, { done: false, doneAt: saved ? s.doneAt : undefined, missed: undefined });
     stopRest();
     return null;
   }
-  const bad = validSet(s);
+  const bad = validSet(s, derive(db).ex[x.exerciseId]?.bar === false);
   if (bad) return bad;
   const prevDone = w.exercises.flatMap((e) => e.sets).reduce((m, e) => Math.max(m, e.doneAt ?? 0), 0);
-  updateSet(wid, xid, sid, { done: true, doneAt: Date.now(), rest: w.status === 'active' && prevDone ? Math.min(3600, Math.round((Date.now() - prevDone) / 1000)) : s.rest });
+  updateSet(wid, xid, sid, saved ? { done: true, doneAt: s.doneAt ?? w.endedAt ?? w.startedAt } : { done: true, doneAt: Date.now(), rest: prevDone ? Math.min(3600, Math.round((Date.now() - prevDone) / 1000)) : s.rest });
   sound('set');
   haptic('medium');
   if (w.status === 'active') {
     const mates = x.superset ? w.exercises.filter((e) => e.superset === x.superset) : [x];
     const lastInSuperset = mates[mates.length - 1].id === x.id;
-    if (db.prefs.me.autoRest && s.kind !== 'warmup' && lastInSuperset) startRest(x.restSec ?? s.rest ?? db.prefs.me.restSec);
+    if (db.prefs.me.autoRest && s.kind !== 'warmup' && lastInSuperset) startRest(x.restSec ?? plannedRest(db, w, x, s) ?? db.prefs.me.restSec);
   }
   celebrateSet(sid);
   return null;
+}
+/** The rest the program plans for this kind of set; the measured rest is stored on the set instead. */
+function plannedRest(db: Db, w: Workout, x: WorkoutExercise, s: SetEntry): number | undefined {
+  const day = w.programId ? db.programs[w.programId]?.days.find((d) => d.id === w.dayId) : undefined;
+  const sets = day?.exercises.find((e) => e.exerciseId === x.exerciseId)?.sets;
+  return sets?.find((q) => q.kind === s.kind)?.rest ?? sets?.find((q) => q.kind !== 'warmup')?.rest;
 }
 function celebrateSet(sid: string) {
   const { db } = get();
@@ -169,7 +185,7 @@ export function finishWorkout(wid: string): { ok: boolean; error?: string } {
   if (!w) return { ok: false, error: 'That session no longer exists.' };
   const exercises = w.exercises.map((x) => ({ ...x, sets: x.sets.filter((s) => s.done) })).filter((x) => x.sets.length);
   if (!exercises.length) return { ok: false, error: 'Complete at least one set, or discard the session.' };
-  get().put('workouts', { ...w, exercises, status: 'done', endedAt: Date.now() });
+  get().put('workouts', { ...w, exercises, status: 'done', endedAt: Date.now(), date: ymd(w.startedAt) });
   stopRest();
   giveXp('workout', wid, w.programId ? 'Planned workout completed' : 'Workout completed');
   finishedProgram(w.programId);
@@ -180,7 +196,7 @@ function finishedProgram(id?: string) {
   const p = id ? get().db.programs[id] : undefined;
   if (p?.active && p.startDate && currentWeek(p) === null && ymd(Date.now()) > p.startDate) {
     get().put('programs', { ...p, active: false, endedDate: ymd(Date.now()) });
-    if (Object.values(get().db.workouts).filter((w) => w.programId === p.id).length >= p.days.length * 2) giveXp('cycle', p.id, `${p.name} completed`);
+    if (Object.values(get().db.workouts).filter((w) => w.status === 'done' && inRun(p, w)).length >= p.days.length * 2) giveXp('cycle', p.id, `${p.name} completed`);
   }
 }
 export function logDone() {

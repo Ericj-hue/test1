@@ -37,7 +37,7 @@ export default function Videos() {
       const e = ex ? d.ex[ex] : undefined;
       const kg = Number(q.kg) || undefined;
       const reps = Number(q.reps) || undefined;
-      const v: Video = { id, modifiedAt: 0, title: `${e?.name ?? 'Lift'}${kg ? ` ${fmt(kg, u)}${reps ? ` × ${reps}` : ''}` : ''}`, lift: e && e.category !== 'accessory' ? e.category : f !== 'all' && f !== 'other' ? (f as Lift) : 'other', exerciseId: ex, date: Date.now(), workoutId: q.workout, setId: q.set, kg, reps, marks: [], tags: [], uri };
+      const v: Video = { id, modifiedAt: 0, title: `${e?.name ?? 'Lift'}${kg ? ` ${fmt(kg, u)}${reps ? ` × ${reps}` : ''}` : ''}`, lift: e && e.category !== 'accessory' ? e.category : f !== 'all' && f !== 'other' ? (f as Lift) : 'other', exerciseId: ex, date: Date.now(), workoutId: q.workout, setId: q.set, kg, reps, marks: [], tags: [], uri, ...(a.width && a.height ? { w: a.width, h: a.height } : {}) };
       get().put('videos', v);
       if (q.workout && q.set) {
         const x = d.db.workouts[q.workout]?.exercises.find((y) => y.sets.some((z) => z.id === q.set));
