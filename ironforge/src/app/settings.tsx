@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { router } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { Platform, View } from 'react-native';
 
 import { NumField } from '@/components/ProfileForm';
@@ -91,7 +92,14 @@ export default function Settings() {
           <Row icon="trash" danger title={space === 'demo' ? 'Remove sample data' : 'Erase this device'} sub={space === 'demo' ? 'Your own data is not affected' : space === 'guest' ? 'Deletes everything saved here' : 'Removes the copy on this device and logs out. Your account keeps what has synced.'} onPress={() => void erase()} last />
         </List>
       </View>
-      <Note>IRONFORGE 1.0. Working weights are shown in {fmt(2.5, p.unit)} steps unless you change the rounding in a program or your plates.</Note>
+      <Note>IRONFORGE 1.0{appUpdate()}. Working weights are shown in {fmt(2.5, p.unit)} steps unless you change the rounding in a program or your plates.</Note>
     </Screen>
   );
+}
+
+/** Which update this copy runs, so people can tell whether a fix has reached them. */
+function appUpdate(): string {
+  if (!Updates.isEnabled || Updates.isEmbeddedLaunch || !Updates.createdAt) return Platform.OS === 'web' ? '' : ', as installed';
+  const d = Updates.createdAt;
+  return `, update of ${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }

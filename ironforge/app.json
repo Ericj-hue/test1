@@ -17,7 +17,6 @@
     },
     "android": {
       "package": "com.ironforge.powerlifting",
-      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#08090B",
         "foregroundImage": "./assets/images/adaptive.png"
@@ -86,6 +85,12 @@
         "projectId": "dc4da8d8-eadd-4780-872b-e0a1c3f13838"
       }
     },
-    "owner": "jo_vd"
+    "owner": "jo_vd",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/dc4da8d8-eadd-4780-872b-e0a1c3f13838"
+    }
   }
 }
