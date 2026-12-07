@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { Badge, Button, Field, IconButton, Note, NumberField, Panel, Row, Screen, Segmented, T, Table } from '@/components/ui';
+import { Badge, Button, Chips, Field, IconButton, Note, NumberField, Panel, Row, Screen, Segmented, T, Table } from '@/components/ui';
 import { FORMULAS, type OneRmFormula } from '@/lib/strength';
 import type { AppData } from '@/store';
 import { DEFAULT_SETTINGS, exportableData, useStore } from '@/store';
 import { confirmMsg, alertMsg } from '@/services/dialog';
 import { deleteAllVideos, exportTextFile } from '@/services/files';
 import { TIERS } from '@/data/tiers';
+import { DEFAULT_REMINDERS, WEEKDAYS, applyReminders, ensurePermission, remindersSupported, type ReminderSettings } from '@/services/reminders';
 import { color } from '@/theme';
 
 const WIDGET_LABEL: Record<string, string> = {
@@ -100,9 +101,7 @@ export default function Settings() {
         <Button variant="danger" icon="trash" title="Delete all data" onPress={() => confirmMsg('Delete everything?', 'All sessions, analyses, videos, experiments and settings will be permanently deleted from this device.', () => { deleteAllVideos(); resetAll(); router.replace('/onboarding'); }, 'Delete')} />
       </Panel>
 
-      <Panel label="Notifications">
-        <T v="small">StrengthMandem sends no notifications. Reminders are not built yet.</T>
-      </Panel>
+      <RemindersPanel />
 
       <Panel label="Plans">
         <Table head={['', 'Plan', 'Includes']} rows={TIERS.map((t, i) => [i + 1, t.name, t.features.join(', ')])} />
@@ -113,3 +112,62 @@ export default function Settings() {
     </Screen>
   );
 }
+
+function RemindersPanel() {
+  const stored = useStore((s) => s.settings.reminders);
+  const update = useStore((s) => s.updateSettings);
+  const r: ReminderSettings = stored ?? DEFAULT_REMINDERS;
+  const [time, setTime] = useState(`${String(r.hour).padStart(2, '0')}:${String(r.minute).padStart(2, '0')}`);
+
+  const save = async (next: ReminderSettings) => {
+    try {
+      if (next.enabled && !(await ensurePermission())) {
+        alertMsg('Notifications are off', 'Allow notifications for StrengthMandem in your phone’s settings, then turn reminders on again.');
+        next = { ...next, enabled: false };
+      }
+      update({ reminders: next });
+      await applyReminders(next);
+    } catch (e) {
+      alertMsg('Reminders not saved', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  if (!remindersSupported) {
+    return (
+      <Panel label="Reminders">
+        <T v="small">Training reminders are available in the iOS and Android app. Browsers are not supported.</T>
+      </Panel>
+    );
+  }
+  return (
+    <Panel label="Reminders">
+      <Segmented options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} value={r.enabled ? 'on' : 'off'} onChange={(v) => save({ ...r, enabled: v === 'on' })} />
+      <Chips
+        label="Training days"
+        options={WEEKDAYS.map((d) => ({ value: String(d.value), label: d.label }))}
+        selected={r.weekdays.map(String)}
+        onToggle={(v) => {
+          const d = Number(v);
+          save({ ...r, weekdays: r.weekdays.includes(d) ? r.weekdays.filter((x) => x !== d) : [...r.weekdays, d].sort() });
+        }}
+      />
+      <Field
+        label="Time (24-hour, hh:mm)"
+        value={time}
+        onChangeText={setTime}
+        onBlur={() => {
+          const m = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+          const hour = m ? Number(m[1]) : NaN;
+          const minute = m ? Number(m[2]) : NaN;
+          if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60) save({ ...r, hour, minute });
+          else {
+            alertMsg('Check the time', 'Use 24-hour time, for example 17:30.');
+            setTime(`${String(r.hour).padStart(2, '0')}:${String(r.minute).padStart(2, '0')}`);
+          }
+        }}
+      />
+      <T v="small">Reminders are scheduled on this phone only. Nothing is sent to a server.</T>
+    </Panel>
+  );
+}
+

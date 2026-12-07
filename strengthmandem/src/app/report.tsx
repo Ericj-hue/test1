@@ -1,13 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 
 import { Button, Chips, Note, Panel, Row, Screen, T } from '@/components/ui';
 import { exerciseName } from '@/data/exercises';
 import { formatDate } from '@/lib/dates';
 import { analysisReport, blockComparison, experimentText, markdownToHtml, strengthReport } from '@/lib/report';
 import { alertMsg } from '@/services/dialog';
-import { exportTextFile } from '@/services/files';
+import { exportPdf, exportTextFile } from '@/services/files';
 import { useStore } from '@/store';
 import { color } from '@/theme';
 
@@ -36,10 +36,11 @@ export default function Report() {
   }, [kind, sessions, profile, settings, analyses, analysisId, experiments, experimentId]);
 
   const title = md.split('\n')[0].replace(/^# /, '');
-  const share = async (fmt: 'md' | 'html') => {
+  const share = async (fmt: 'md' | 'html' | 'pdf') => {
     try {
       const name = `strengthmandem-${kind}-${new Date().toISOString().slice(0, 10)}.${fmt}`;
-      await exportTextFile(name, fmt === 'md' ? md : markdownToHtml(md, title), fmt === 'md' ? 'text/markdown' : 'text/html');
+      if (fmt === 'pdf') await exportPdf(name, markdownToHtml(md, title));
+      else await exportTextFile(name, fmt === 'md' ? md : markdownToHtml(md, title), fmt === 'md' ? 'text/markdown' : 'text/html');
     } catch (e) {
       alertMsg('Export failed', e instanceof Error ? e.message : String(e));
     }
@@ -59,11 +60,12 @@ export default function Report() {
           <T v="mono" selectable style={{ color: color.textDim, fontSize: 11, lineHeight: 16 }}>{md}</T>
         </ScrollView>
       </Panel>
+      <Button icon="share" title="Save as PDF" onPress={() => share('pdf')} />
       <Row>
-        <Button style={{ flex: 1 }} icon="share" title="Share HTML" onPress={() => share('html')} />
+        <Button style={{ flex: 1 }} variant="secondary" title="Share HTML" onPress={() => share('html')} />
         <Button style={{ flex: 1 }} variant="secondary" title="Share Markdown" onPress={() => share('md')} />
       </Row>
-      <Note tone="limit">Open the HTML in a browser and print it to save as PDF. Direct PDF and image export and video screenshots in reports are not built yet.</Note>
+      <Note tone="limit">{`${Platform.OS === 'web' ? 'On the web, PDF opens your browser’s print dialog: choose “Save as PDF”. ' : ''}Video frames and charts are not included in reports yet.`}</Note>
     </Screen>
   );
 }

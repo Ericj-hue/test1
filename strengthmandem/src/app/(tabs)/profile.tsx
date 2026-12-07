@@ -7,6 +7,7 @@ import { FAMILY_LABEL } from '@/data/exercises';
 import { useUnits } from '@/hooks/useUnits';
 import { formatDate } from '@/lib/dates';
 import type { AthleteProfile, LiftFamily } from '@/lib/types';
+import { cloudConfigured } from '@/services/cloud';
 import { useStore } from '@/store';
 import { color } from '@/theme';
 
@@ -87,7 +88,8 @@ export default function Profile() {
       </Panel>
 
       <Panel label="Workspace">
-        <ListRow icon="profile" title="Coach & research workspace" subtitle="Requires accounts and a secure backend — not yet available" />
+        <ListRow icon="profile" title="Account & cloud backup" subtitle={cloudConfigured ? 'Optional: back up and restore your data' : 'Not configured in this build'} onPress={() => router.push('/account' as Href)} />
+        <ListRow icon="flag" title="Coach & research workspace" subtitle="Not built yet: coach access needs accounts" />
         <ListRow icon="share" title="Reports & data export" onPress={() => router.push('/report' as Href)} />
         <ListRow icon="settings" title="Settings, privacy & data" onPress={() => router.push('/settings')} />
       </Panel>

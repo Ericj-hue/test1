@@ -4,6 +4,7 @@
  * the browser keeps the picked file only for the current page.
  */
 import { Directory, File, Paths } from 'expo-file-system';
+import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform, Share } from 'react-native';
 
@@ -55,4 +56,27 @@ export async function exportTextFile(name: string, content: string, mimeType: st
   await file.write(content);
   if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: name });
   else await Share.share({ message: content });
+}
+
+/**
+ * Render an HTML document to PDF and open the share sheet.
+ * On the web the browser print dialog opens for the report (choose "Save as PDF"),
+ * because expo-print would print the app page itself there.
+ */
+export async function exportPdf(name: string, html: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    const win = window.open('', '_blank');
+    if (!win) throw new Error('The browser blocked the print window. Allow pop-ups for this site and try again.');
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
+    return;
+  }
+  const { uri } = await Print.printToFileAsync({ html, margins: { top: 36, bottom: 36, left: 36, right: 36 } });
+  const target = new File(Paths.cache, name);
+  if (target.exists) target.delete();
+  new File(uri).move(target);
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(target.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: name });
 }

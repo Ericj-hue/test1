@@ -144,5 +144,5 @@ export function markdownToHtml(md: string, title: string): string {
     else if (line.trim()) out.push(`<p>${esc(line)}</p>`);
   }
   flush();
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:14px/1.5 -apple-system,Segoe UI,sans-serif;max-width:800px;margin:32px auto;color:#111;padding:0 16px}h1{font-size:22px;border-bottom:2px solid #0B1A2E}h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:#0B1A2E;margin-top:24px}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #ccd;padding:4px 8px;text-align:left;font-variant-numeric:tabular-nums}th{background:#eef3f8}</style></head><body>${out.join('\n')}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{margin:36px}body{font:14px/1.5 -apple-system,Segoe UI,sans-serif;max-width:800px;margin:32px auto;color:#111;padding:0 16px}h1{font-size:22px;border-bottom:2px solid #0B1A2E}h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:#0B1A2E;margin-top:24px}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #ccd;padding:4px 8px;text-align:left;font-variant-numeric:tabular-nums}th{background:#eef3f8}</style></head><body>${out.join('\n')}</body></html>`;
 }

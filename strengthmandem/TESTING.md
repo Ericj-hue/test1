@@ -10,6 +10,7 @@ This report covers step 8 of the build order: test every screen and calculation.
 | `npx expo lint` | passes, 0 problems |
 | `npm test` (vitest), 71 unit tests | all pass |
 | Browser end-to-end tests (Playwright on the Expo web build, 390×844) | all pass, see below |
+| Database security test (`supabase/tests/run.sh` on Postgres 16) | all 10 checks pass |
 
 ### Unit tests (`src/lib/__tests__`)
 
@@ -51,12 +52,36 @@ This report covers step 8 of the build order: test every screen and calculation.
    - Marking a full rep (start → bottom → end); it was saved.
    - Bar tracking by tapping the video with auto-advance; points were saved with valid coordinates.
 4. **AI Strength Scientist:** asked "Why did my squat velocity change?" and got a structured answer built from the seeded measurements.
+5. **PDF export:** "Save as PDF" on the Reports screen opens the formatted report in a print window (the web path). On phones it uses `expo-print`, which has not been run on a device yet.
+6. **Accounts and cloud backup**, against a stand-in server that imitates the Supabase endpoints the app calls:
+   - A wrong password shows "Invalid login credentials".
+   - Sign in, back up (20 sessions), wipe local sessions, restore: all 20 come back.
+   - With automatic backup on, saving a new session uploads a backup about 8 seconds later.
+   - Delete account calls `delete_my_account` and signs out; data on the device is kept.
+   - With no Supabase settings, the Account screen says accounts are not configured.
+
+### Database security test (`supabase/tests`)
+
+The migration was applied to a local Postgres 16 with a small stand-in for Supabase's `auth` schema. Results:
+
+1. An athlete cannot write a backup row for someone else.
+2. A coach cannot read an athlete's backup before access is granted.
+3. A coach cannot grant themselves access.
+4. After the athlete grants access, the coach can read the backup.
+5. The coach cannot change it.
+6. A stranger reads nothing.
+7. Signed-out users cannot read backups.
+8. Signed-out users cannot call `delete_my_account`.
+9. A signed-in user can delete their own account.
+10. Deleting the account also removes their backup and coach grants.
 
 ### Bugs found and fixed during testing
 
 - **Tap position on the web.** Taps on the video, the timeline and the charts used `locationX`, which react-native-web does not provide for presses. Bar-tracking points were saved as `NaN`. Fixed with a shared `tapPoint()` helper that measures against the pressed element, plus a guard against non-finite values.
 - **Nested buttons on Overview.** The "Recent lifting analysis" panel was pressable and contained pressable rows (invalid HTML on the web). The panel now has an "All" action instead.
 - **Table columns** broke words mid-word ("CONDITIO N"). Columns now size to their content.
+- **Report note** caused a React Native "text node in a View" error. Fixed.
+- **Web warnings** from the notifications library on every page. The web build now uses a version of the reminders code without that library.
 - **Chart ticks** collapsed to identical labels ("72, 72, 72") when values were close. Ticks now keep up to two decimals.
 - **Experiment difference** could show "-0.00". It now shows 0.00.
 
@@ -106,7 +131,14 @@ This report covers step 8 of the build order: test every screen and calculation.
 - **Experiment lab:** A/B design, tagging sessions to conditions, results with a Welch 95% CI and Hedges g, a list of limitations, and closing the experiment with a conclusion.
 - **Recovery and nutrition log:** sleep, soreness, energy, stress, HR/HRV, bodyweight and macros. Readiness is shown as deviation from your own 28-day baseline (needs ≥7 entries).
 - **Programs:** powerlifting, PPL, upper/lower, full-body, bro split and custom templates. You can start a session from a program day.
-- **Reports:** analysis, strength and experiment reports. They can be shared or downloaded as HTML or Markdown.
+- **Reports:** analysis, strength and experiment reports, saved as PDF or shared as HTML or Markdown.
+- **App icon, Android adaptive icon, splash screen and favicon.**
+- **Training reminders** (iPhone and Android): weekly local notifications on the days and time you choose. Tapping one opens the session logger. Nothing goes through a server.
+- **Accounts and cloud backup** (optional, turned on by two settings):
+  - Email and password sign-up and sign-in.
+  - Back up now, restore, automatic backup after changes.
+  - Delete the cloud backup or the whole account inside the app.
+  - Database tables with row-level security. Videos are never uploaded.
 - **Settings:**
   - Units, 1RM formula, velocity-loss mode and threshold, MVTs, bar and plates, default fps.
   - Dashboard widget order and visibility, and reduced motion.
@@ -131,11 +163,18 @@ This report covers step 8 of the build order: test every screen and calculation.
 | Automatic bar detection, tracking and rep detection | A trained object-detection / tracking model |
 | 3D joint angles | Multiple cameras or a validated 3D pose model |
 | Language-model assistant | A server-side LLM endpoint. API keys must not ship in the app, so this needs a backend proxy |
-| Accounts, cloud sync, coach workspace with athlete authorisation | A backend such as Supabase (auth + Postgres with row-level security) |
+| Accounts and cloud backup switched on | A Supabase project: apply `supabase/migrations`, then set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (see `.env.example`). The code is built and tested against a stand-in server, not a live project |
+| Coach workspace | The database rules for coach access exist and are tested. The screens to invite a coach and view an athlete are not built |
 | Wearables / VBT device sync | Vendor SDKs or HealthKit / Health Connect integration |
-| PDF export | A PDF renderer (e.g. `expo-print`). HTML and Markdown export work today |
-| Reminders / notifications | `expo-notifications` and permission flow |
 | Payments | RevenueCat or App Store / Play billing |
+
+## Not yet tested on a phone
+
+Everything above was tested in a web browser. These parts only run on iPhone or Android, so they still need a check on a real device or simulator:
+- Recording from the camera and saving videos privately on the phone.
+- PDF export through `expo-print`.
+- Reminder notifications and their permission prompt.
+- The app icon and splash screen. These only show fully in a store or preview build, not in Expo Go.
 
 ## Known limitations
 

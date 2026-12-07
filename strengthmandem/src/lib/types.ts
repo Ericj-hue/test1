@@ -186,6 +186,10 @@ export interface Settings {
   defaultFps: number;
   dashboard: { widget: DashboardWidget; visible: boolean }[];
   reduceMotion: boolean;
+  /** Upload a cloud backup automatically while signed in. */
+  autoBackup?: boolean;
+  lastBackupAt?: string;
+  reminders?: { enabled: boolean; weekdays: number[]; hour: number; minute: number };
 }
 
 export type DashboardWidget =

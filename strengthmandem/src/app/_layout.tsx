@@ -1,4 +1,4 @@
-import { DarkTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
+import { DarkTheme, Redirect, router, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -7,10 +7,17 @@ import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { setCustomExercises } from '@/data/exercises';
+import { useAutoBackup } from '@/services/cloud';
+import { useReminderTaps } from '@/services/reminders';
 import { useStore } from '@/store';
 import { color } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+const openFromReminder = (url: string) => router.push(url as never);
+const recordBackup = (r: { updatedAt: string } | Error) => {
+  if (!(r instanceof Error)) useStore.getState().updateSettings({ lastBackupAt: r.updatedAt });
+};
 
 const navTheme = {
   ...DarkTheme,
@@ -23,6 +30,9 @@ export default function RootLayout() {
   const custom = useStore((s) => s.customExercises);
   const reduceMotion = useStore((s) => s.settings.reduceMotion);
   const segments = useSegments();
+  useReminderTaps(openFromReminder);
+  const autoBackup = useStore((s) => s.settings.autoBackup ?? false);
+  useAutoBackup(autoBackup, recordBackup);
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(color.obsidian).catch(() => {});
