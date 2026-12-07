@@ -315,7 +315,7 @@ function FrameLine({
       .map((p) => `${p.name} ${score(p.id)}`)
       .join(' · ');
   }
-  const note = result.maximumBy ? ' · 147!' : result.endReason === 'cleared' ? '' : ` · ${endReasonLabel(result.endReason).toLowerCase()}`;
+  const note = result.maximumBy ? ' · maximum!' : result.endReason === 'cleared' ? '' : ` · ${endReasonLabel(result.endReason).toLowerCase()}`;
   return (
     <View style={styles.frameLine}>
       <AppText style={[styles.frameNumber, tabular, { color: CARD.dim }]} maxFontSizeMultiplier={1}>

@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { allAvailability, type BallAvailability, type BallId, type FrameState, type MatchConfig } from '@/engine';
+import { type BallId, type FrameState, type MatchConfig } from '@/engine';
 
 import { BallButton } from './Ball';
 
@@ -10,8 +10,8 @@ interface BallPadProps {
   width: number;
   /** One row of seven smaller balls, for crowded screens. */
   compact: boolean;
+  /** A ball was tapped: its points go to the player at the table. */
   onPot: (ball: BallId) => void;
-  onBlocked: (ball: BallId, availability: BallAvailability) => void;
 }
 
 const TOP_ROW: BallId[] = ['red', 'yellow', 'green', 'brown'];
@@ -30,20 +30,22 @@ export function ballPadHeight(width: number, compact: boolean): number {
   return compact ? size : size * 2 + ROW_GAP;
 }
 
-/** The seven balls. Only balls that are legally "on" can be scored. */
-export function BallPad({ config, state, width, compact, onPot, onBlocked }: BallPadProps) {
-  const availability = allAvailability(state, config);
+/**
+ * The seven balls. Tap any ball, in any order and as often as needed, to add
+ * its points to the player at the table. Nothing is counted down.
+ */
+export function BallPad({ state, width, compact, onPot }: BallPadProps) {
   const size = ballSize(width, compact);
+  const inPlay = state.phase !== 'over' && state.phase !== 'respot';
 
   const renderBall = (ball: BallId) => (
     <BallButton
       key={ball}
       ball={ball}
       size={size}
-      availability={availability[ball]}
-      badge={ball === 'red' ? state.redsRemaining : undefined}
+      availability={inPlay ? 'on' : 'gone'}
       onPress={() => onPot(ball)}
-      onBlockedPress={() => onBlocked(ball, availability[ball])}
+      onBlockedPress={() => undefined}
     />
   );
 

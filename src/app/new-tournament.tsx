@@ -6,7 +6,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Card, Chip, SectionTitle, Segmented } from '@/components/ui/Controls';
 import { Screen } from '@/components/ui/Screen';
-import { MAX_TOURNAMENT_PLAYERS, REDS_OPTIONS, type TournamentFormat } from '@/engine';
+import { MAX_TOURNAMENT_PLAYERS, type TournamentFormat } from '@/engine';
 import { app, MAX_NAME_LENGTH, useApp } from '@/store';
 import { radius, space, useTheme } from '@/theme';
 
@@ -16,7 +16,7 @@ export default function NewTournamentScreen() {
   const [name, setName] = useState('');
   const [format, setFormat] = useState<TournamentFormat>('knockout');
   const [bestOf, setBestOf] = useState(1);
-  const [totalReds, setTotalReds] = useState(15);
+  const totalReds = useApp((s) => s.settings.lastSetup?.totalReds ?? 15);
   const [names, setNames] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +69,6 @@ export default function NewTournamentScreen() {
       <View style={styles.section}>
         <SectionTitle>Each match: best of</SectionTitle>
         <Segmented label="Best of" value={bestOf} onChange={setBestOf} options={[1, 3, 5, 7, 9].map((n) => ({ value: n, label: String(n) }))} />
-        <Segmented label="Reds" value={totalReds} onChange={setTotalReds} options={REDS_OPTIONS.map((n) => ({ value: n as number, label: `${n} reds` }))} />
       </View>
       <View style={styles.section}>
         <SectionTitle right={<AppText variant="caption" tone="accent">{names.length} added</AppText>}>Players</SectionTitle>

@@ -74,7 +74,7 @@ export default function ReplayScreen() {
       ) : (
         <>
           <Scoreboard config={config} state={step.state} wins={{}} width={width} maxHeight={scoreboardHeight(config.players.length)} />
-          <Table3D key={frameIndex} state={step.state} width={width} totalReds={config.totalReds} />
+          <Table3D key={frameIndex} state={step.state} width={width} />
           <TablePanel config={config} state={step.state} width={width} />
           <View style={[styles.caption, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <AppText variant="strong" center testID="replay-caption">

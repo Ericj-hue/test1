@@ -6,7 +6,7 @@
  * "r12 7:5" = a red after 12 s, then the black after 5 s. Rare actions are
  * kept as JSON. Anything that cannot be read makes the whole log unavailable.
  */
-import { replayFrame } from './frame';
+import { frameConfig, replayFrame } from './frame';
 import type { BallId, FrameEvent, FrameRecord, FrameState, MatchConfig } from './types';
 
 const CODES: Record<BallId, string> = { red: 'r', yellow: 'y', green: 'g', brown: 'n', blue: 'b', pink: 'p', black: 'k' };
@@ -19,7 +19,7 @@ export function encodeLog(events: readonly FrameEvent[], startedAt: number): str
       const at = event.at ?? previous;
       const gap = Math.max(0, Math.round((at - previous) / 1000));
       previous += gap * 1000;
-      if (event.type === 'pot') return `${event.sameStroke ? '+' : ''}${CODES[event.ball]}${gap}`;
+      if (event.type === 'pot') return `${event.sameStroke ? '+' : ''}${event.manual ? '!' : ''}${CODES[event.ball]}${gap}`;
       if (event.type === 'endTurn') return `.${gap}`;
       const { at: _at, ...rest } = event;
       return `${gap}${JSON.stringify(rest)}`;
@@ -32,12 +32,14 @@ export function decodeLog(log: string, startedAt: number): FrameEvent[] | null {
   try {
     let at = startedAt;
     return log.split('\n').map((line): FrameEvent => {
-      const short = /^(\+?)([.rygnbpk])(\d+)$/.exec(line);
+      const short = /^(\+?)(!?)([.rygnbpk])(\d+)$/.exec(line);
       if (short) {
-        at += Number(short[3]) * 1000;
-        if (short[2] === '.') return { type: 'endTurn', at };
-        const ball = BALLS[short[2]];
-        return short[1] ? { type: 'pot', ball, sameStroke: true, at } : { type: 'pot', ball, at };
+        at += Number(short[4]) * 1000;
+        if (short[3] === '.') return { type: 'endTurn', at };
+        const event: FrameEvent = { type: 'pot', ball: BALLS[short[3]], at };
+        if (short[1]) event.sameStroke = true;
+        if (short[2]) event.manual = true;
+        return event;
       }
       const long = /^(\d+)(\{.*\})$/.exec(line);
       if (!long) throw new Error('unreadable');
@@ -69,6 +71,7 @@ export interface ReplayStep {
 export function replaySteps(config: MatchConfig, frame: FrameRecord): ReplayStep[] | null {
   const events = frameEvents(frame);
   if (!events || events.length === 0) return null;
+  config = frameConfig(config, frame);
   try {
     const first = replayFrame(config, frame.breakerId, []);
     const steps: ReplayStep[] = [{ event: null, strikerId: frame.breakerId, state: first, seconds: 0 }];

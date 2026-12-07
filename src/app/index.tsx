@@ -77,7 +77,7 @@ export default function HomeScreen() {
             <Figure label="Matches" value={finished.length} />
             <Figure label="High break" value={Math.max(0, ...all.map((s) => s.highestBreak))} />
             <Figure label="Centuries" value={all.reduce((sum, s) => sum + s.centuries, 0)} />
-            <Figure label="147s" value={all.reduce((sum, s) => sum + s.maximums, 0)} />
+            <Figure label="Maximums" value={all.reduce((sum, s) => sum + s.maximums, 0)} />
           </Card>
         </Pressable>
       ) : null}

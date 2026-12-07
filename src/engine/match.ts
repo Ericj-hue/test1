@@ -2,8 +2,8 @@
  * Match management: frames, frame wins, match winner, undo and restart.
  * Every function is pure - it returns a new `Match` and never mutates its input.
  */
-import { MAX_PLAYERS, MIN_PLAYERS, STANDARD_REDS } from './balls';
-import { reduceFrame, replayFrame } from './frame';
+import { MAX_PLAYERS, MAX_REDS, MIN_PLAYERS, STANDARD_REDS } from './balls';
+import { frameConfig, reduceFrame, replayFrame } from './frame';
 import { encodeLog } from './replayLog';
 import { addPause, frameDuration, IDLE_LIMIT_MS, lastShotAt } from './timing';
 import {
@@ -19,7 +19,6 @@ import {
 } from './types';
 
 export const MAX_FRAMES = 99;
-export const REDS_OPTIONS = [15, 10, 6] as const;
 export const MATCH_FORMATS = [1, 3, 5, 7, 9] as const;
 
 export interface MatchSetup {
@@ -63,8 +62,8 @@ export function validateConfig(config: MatchConfig): string | null {
   if (!Number.isInteger(config.bestOf) || config.bestOf < 1 || config.bestOf > MAX_FRAMES) {
     return `Choose between 1 and ${MAX_FRAMES} frames.`;
   }
-  if (!Number.isInteger(config.totalReds) || config.totalReds < 1 || config.totalReds > STANDARD_REDS) {
-    return 'A frame starts with between 1 and 15 reds.';
+  if (!Number.isInteger(config.totalReds) || config.totalReds < 0 || config.totalReds > MAX_REDS) {
+    return `Choose between 0 and ${MAX_REDS} reds.`;
   }
   if (count === 2 && (config.mode !== 'standard' || config.foulDistribution !== 'opponent')) {
     return 'Two-player games use the standard rules.';
@@ -75,8 +74,8 @@ export function validateConfig(config: MatchConfig): string | null {
   return null;
 }
 
-function newFrame(number: number, breakerId: string, now: number): FrameRecord {
-  return { number, breakerId, events: [], startedAt: now, endedAt: null, pausedAt: null, pausedMs: 0, result: null };
+function newFrame(number: number, breakerId: string, now: number, reds: number): FrameRecord {
+  return { number, breakerId, reds, events: [], startedAt: now, endedAt: null, pausedAt: null, pausedMs: 0, result: null };
 }
 
 export function createMatch(id: string, config: MatchConfig, now: number, breakerId?: string): Match {
@@ -90,7 +89,7 @@ export function createMatch(id: string, config: MatchConfig, now: number, breake
     finishedAt: null,
     status: 'active',
     config,
-    frames: [newFrame(1, breaker, now)],
+    frames: [newFrame(1, breaker, now, config.totalReds)],
     winnerIds: [],
   };
 }
@@ -105,7 +104,7 @@ const stateCache = new WeakMap<FrameRecord, FrameState>();
 export function frameStateOf(config: MatchConfig, frame: FrameRecord): FrameState {
   let state = stateCache.get(frame);
   if (!state) {
-    state = replayFrame(config, frame.breakerId, frame.events);
+    state = replayFrame(frameConfig(config, frame), frame.breakerId, frame.events);
     stateCache.set(frame, state);
   }
   return state;
@@ -162,6 +161,33 @@ export function undoLastEvent(match: Match, now: number): Match {
   return replaceCurrentFrame(match, { ...timed, events: undone.events, redo }, now);
 }
 
+/** Events that appear in the shot history (see history.ts). */
+const SHOWN: readonly FrameEvent['type'][] = ['pot', 'freeBallPot', 'foul'];
+
+function lastShownIndex(frame: FrameRecord): number {
+  for (let i = frame.events.length - 1; i >= 0; i--) if (SHOWN.includes(frame.events[i].type)) return i;
+  return -1;
+}
+
+/** Whether the current frame has a ball or foul that "Remove last entry" can take back. */
+export function canRemoveLastShot(match: Match): boolean {
+  const frame = currentFrame(match);
+  return match.status === 'active' && !!frame && lastShownIndex(frame) >= 0;
+}
+
+/**
+ * Takes back the newest ball or foul, and anything recorded after it (such as
+ * End turn), one exact undo at a time.
+ */
+export function removeLastShot(match: Match, now: number): Match {
+  const frame = currentFrame(match);
+  if (!canRemoveLastShot(match) || !frame) return match;
+  const target = lastShownIndex(frame);
+  let next = match;
+  while ((currentFrame(next)?.events.length ?? 0) > target) next = undoLastEvent(next, now);
+  return next;
+}
+
 export function canRedo(match: Match): boolean {
   return match.status === 'active' && (currentFrame(match)?.redo?.length ?? 0) > 0;
 }
@@ -180,7 +206,7 @@ export function redoEvent(match: Match, now: number): Match {
 export function restartFrame(match: Match, now: number): Match {
   const frame = currentFrame(match);
   if (match.status !== 'active' || !frame) return match;
-  return replaceCurrentFrame(match, newFrame(frame.number, frame.breakerId, now), now);
+  return replaceCurrentFrame(match, newFrame(frame.number, frame.breakerId, now, frame.reds ?? match.config.totalReds), now);
 }
 
 /** The frame with its clock running again. */
@@ -319,8 +345,8 @@ export function nextBreakerId(match: Match): string {
   return ids[(index + 1) % ids.length];
 }
 
-/** Closes the finished frame and sets up the next one. */
-export function startNextFrame(match: Match, breakerId: string, now: number): Match {
+/** Closes the finished frame and sets up the next one, with `reds` reds (default: as this frame started). */
+export function startNextFrame(match: Match, breakerId: string, now: number, reds?: number): Match {
   if (match.status !== 'active') throw new RuleError('This match has finished.');
   const frame = currentFrame(match);
   if (!frame) throw new RuleError('This match has no frame in progress.');
@@ -328,11 +354,13 @@ export function startNextFrame(match: Match, breakerId: string, now: number): Ma
   if (!result) throw new RuleError('The current frame is not finished.');
   if (matchStanding(match).decided) throw new RuleError('The match is already decided.');
   if (!match.config.players.some((p) => p.id === breakerId)) throw new RuleError('Unknown player.');
+  const nextReds = reds ?? frame.reds ?? match.config.totalReds;
+  if (!Number.isInteger(nextReds) || nextReds < 0 || nextReds > MAX_REDS) throw new RuleError(`Choose between 0 and ${MAX_REDS} reds.`);
   const closed: FrameRecord = { ...frame, result, endedAt: lastShotAt(frame) ?? now };
   return {
     ...match,
     updatedAt: now,
-    frames: [...match.frames.slice(0, -1), closed, newFrame(frame.number + 1, breakerId, now)],
+    frames: [...match.frames.slice(0, -1), closed, newFrame(frame.number + 1, breakerId, now, nextReds)],
   };
 }
 

@@ -78,8 +78,10 @@ describe('match configuration', () => {
     expect(validateConfig(makeConfig(2, { bestOf: 0 }))).toBe('Choose between 1 and 99 frames.');
     expect(validateConfig(makeConfig(2, { bestOf: 100 }))).toBe('Choose between 1 and 99 frames.');
     expect(validateConfig(makeConfig(2, { bestOf: 2.5 }))).toBe('Choose between 1 and 99 frames.');
-    expect(validateConfig(makeConfig(2, { totalReds: 0 }))).toBe('A frame starts with between 1 and 15 reds.');
-    expect(validateConfig(makeConfig(2, { totalReds: 16 }))).toBe('A frame starts with between 1 and 15 reds.');
+    for (const totalReds of [0, 1, 6, 15, 16, 21, 30, 99]) expect(validateConfig(makeConfig(2, { totalReds }))).toBeNull();
+    expect(validateConfig(makeConfig(2, { totalReds: 100 }))).toBe('Choose between 0 and 99 reds.');
+    expect(validateConfig(makeConfig(2, { totalReds: -1 }))).toBe('Choose between 0 and 99 reds.');
+    expect(validateConfig(makeConfig(2, { totalReds: 2.5 }))).toBe('Choose between 0 and 99 reds.');
     for (const bestOf of [1, 3, 5, 7, 9, 11, 35]) expect(validateConfig(makeConfig(2, { bestOf }))).toBeNull();
   });
 });
@@ -390,7 +392,7 @@ describe('statistics and reports', () => {
     expect(text).toContain('Winner: Ann');
     expect(text).toContain('Frame 1: Ann 147, Bob 0 - won by Ann');
     expect(text).toContain('Frame 2: Ann 0, Bob 66 - won by Bob (frame conceded)');
-    expect(text).toContain('Ann: 147 (1 x 147)');
+    expect(text).toContain('Ann: 147 (1 x maximum)');
     expect(text).toContain('Bob: 56');
   });
 

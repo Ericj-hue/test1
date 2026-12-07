@@ -12,6 +12,7 @@ import {
   pauseFrame,
   recordEvent,
   redoEvent,
+  removeLastShot,
   restartFrame,
   resumeFrame,
   RuleError,
@@ -126,6 +127,12 @@ export function undoMatchEvent(data: AppData, matchId: string, now: number): App
   return undone === match ? data : replaceMatch(data, undone);
 }
 
+export function removeMatchShot(data: AppData, matchId: string, now: number): AppData {
+  const match = requireMatch(data, matchId);
+  const next = removeLastShot(match, now);
+  return next === match ? data : replaceMatch(data, next);
+}
+
 export function redoMatchEvent(data: AppData, matchId: string, now: number): AppData {
   const match = requireMatch(data, matchId);
   const redone = redoEvent(match, now);
@@ -144,8 +151,8 @@ export function setMatchPaused(data: AppData, matchId: string, paused: boolean, 
   return next === match ? data : replaceMatch(data, next);
 }
 
-export function advanceMatch(data: AppData, matchId: string, breakerId: string, now: number): AppData {
-  return replaceMatch(data, startNextFrame(requireMatch(data, matchId), breakerId, now));
+export function advanceMatch(data: AppData, matchId: string, breakerId: string, now: number, reds?: number): AppData {
+  return replaceMatch(data, startNextFrame(requireMatch(data, matchId), breakerId, now, reds));
 }
 
 /**

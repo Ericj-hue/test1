@@ -36,7 +36,7 @@ export interface MatchConfig {
   players: MatchPlayer[];
   /** Total number of frames in the match ("best of N"). */
   bestOf: number;
-  /** Reds at the start of each frame. 15 is the international standard. */
+  /** Reds at the start of the first frame (each frame can differ, see FrameRecord.reds). Any number, 15 is the standard. */
   totalReds: number;
   foulDistribution: FoulDistribution;
 }
@@ -65,6 +65,12 @@ export interface PotEvent extends EventBase {
    * just recorded. This is the only way a red can legally follow a red.
    */
   sameStroke?: boolean;
+  /**
+   * Free scoring (how the app records every ball): the ball's points go to the
+   * player at the table, in any order and as often as needed, and the table is
+   * left as it is - no reds are counted down and no colours come off.
+   */
+  manual?: boolean;
 }
 
 export interface FreeBallPotEvent extends EventBase {
@@ -126,6 +132,8 @@ export interface ConcedeEvent extends EventBase {
   type: 'concede';
   /** Player awarded the frame. */
   winnerId: string;
+  /** Ended with "Finish frame": the player with the most points wins. */
+  finished?: boolean;
 }
 
 export type FrameEvent =
@@ -150,7 +158,7 @@ export type FrameEvent =
  */
 export type Phase = 'red' | 'colour' | 'clearance' | 'respot' | 'blackOnly' | 'over';
 
-export type EndReason = 'cleared' | 'finalBlackFoul' | 'respottedBlack' | 'conceded';
+export type EndReason = 'cleared' | 'finalBlackFoul' | 'respottedBlack' | 'conceded' | 'finished';
 
 /** One entry in the trail of balls making up the current break. */
 export type BreakBall = BallId | 'free';
@@ -189,12 +197,18 @@ export interface FrameState {
   currentBreak: number;
   breakBalls: BreakBall[];
   breakUsedFreeBall: boolean;
+  /** A ball in the current break was recorded outside the official order (so it cannot be a 147). */
+  breakManual?: boolean;
   stats: Record<string, PlayerFrameStats>;
   /** Players still in contention (narrows to the tied leaders at a re-spotted black). */
   eligibleIds: string[];
   winnerId: string | null;
   endReason: EndReason | null;
-  /** Player who made a genuine 147 in this frame, if any. */
+  /** Reds the frame started with. */
+  startReds?: number;
+  /** The number of reds was changed during the frame. */
+  redsAdjusted?: boolean;
+  /** Player who made a maximum break (cleared the whole table in one visit) in this frame, if any. */
   maximumBy: string | null;
 }
 
@@ -209,6 +223,8 @@ export interface FrameRecord {
   /** 1-based frame number. */
   number: number;
   breakerId: string;
+  /** Reds on the table at the start of this frame. Older saves have none: the match's totalReds applies. */
+  reds?: number;
   events: FrameEvent[];
   startedAt: number;
   /** When the deciding shot was played. */

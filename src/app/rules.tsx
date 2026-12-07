@@ -14,6 +14,14 @@ interface Topic {
 
 const TOPICS: Topic[] = [
   {
+    title: 'Scoring in this app',
+    points: [
+      'Tap any ball to add its points to the player at the table: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7.',
+      'Any order, as many times as you like. The app does not count the reds down or check the order.',
+      'Tap "Finish frame" when the frame is over: the player with the most points wins it. If the scores are level, choose the winner.',
+    ],
+  },
+  {
     title: 'Order of play',
     points: [
       'A frame starts with 15 reds and six colours: 147 points are on the table.',
@@ -39,7 +47,7 @@ const TOPICS: Topic[] = [
     points: [
       'If a foul leaves the next player snookered, they may nominate any ball as a free ball.',
       'A potted free ball scores the value of the ball on, then goes back on its spot.',
-      'With reds on the table it counts as a red, so any colour follows. This is how a break can pass 147 (up to 155).',
+      'With reds on the table it counts as a red, so any colour follows. This is how a break can pass the maximum (155 instead of 147 with 15 reds).',
       'In the colours it counts as the ball on, which stays on the table to be potted next.',
     ],
   },

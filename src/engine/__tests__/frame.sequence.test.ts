@@ -228,11 +228,12 @@ describe('maximum break', () => {
     expect(state.maximumBy).toBeNull();
   });
 
-  it('does not flag a maximum in a short (10-red) frame', () => {
+  it('flags a maximum for clearing a table with any number of reds, but not one point short', () => {
     const short = makeConfig(2, { totalReds: 10 });
     const state = run(short, [...redsWith('black', 10), ...CLEARANCE]);
     expect(points(state, 'p1')).toBe(107);
-    expect(state.maximumBy).toBeNull();
+    expect(state.maximumBy).toBe('p1');
+    expect(run(short, [...redsWith('black', 9), pot('red'), pot('pink'), ...CLEARANCE]).maximumBy).toBeNull();
   });
 
   it('scores a 155 from a free ball without calling it a 147', () => {

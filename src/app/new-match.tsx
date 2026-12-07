@@ -8,7 +8,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Card, Chip, SectionTitle, Segmented, Stepper } from '@/components/ui/Controls';
 import { Screen } from '@/components/ui/Screen';
-import { MATCH_FORMATS, MAX_FRAMES, MAX_PLAYERS, MIN_PLAYERS, REDS_OPTIONS } from '@/engine';
+import { MATCH_FORMATS, MAX_FRAMES, MAX_PLAYERS, MIN_PLAYERS } from '@/engine';
 import { app, MAX_NAME_LENGTH, useApp, type NewMatchInput } from '@/store';
 import { radius, space, tabular, useTheme } from '@/theme';
 
@@ -42,7 +42,8 @@ export default function NewMatchScreen() {
   });
   const [bestOf, setBestOf] = useState(lastSetup?.bestOf ?? 1);
   const [custom, setCustom] = useState(() => !MATCH_FORMATS.includes((lastSetup?.bestOf ?? 1) as (typeof MATCH_FORMATS)[number]));
-  const [totalReds, setTotalReds] = useState(lastSetup?.totalReds ?? 15);
+  // The reds are set on the scoring screen (tap REDS); a new match starts like the last table.
+  const totalReds = lastSetup?.totalReds ?? 15;
   const [distribution, setDistribution] = useState<Distribution>(lastSetup?.foulDistribution ?? 'next');
   const [error, setError] = useState<string | null>(null);
 
@@ -234,21 +235,6 @@ export default function NewMatchScreen() {
           </AppText>
         </View>
       ) : null}
-
-      <View style={styles.section}>
-        <SectionTitle>Reds</SectionTitle>
-        <Segmented
-          label="Number of reds"
-          value={totalReds}
-          onChange={setTotalReds}
-          options={REDS_OPTIONS.map((reds) => ({ value: reds as number, label: `${reds} reds` }))}
-        />
-        <AppText variant="caption" tone="muted">
-          {totalReds === 15
-            ? 'International standard: 15 reds, maximum break 147.'
-            : `Short format: ${totalReds} reds, ${totalReds * 8 + 27} points on the table.`}
-        </AppText>
-      </View>
     </Screen>
   );
 }

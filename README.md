@@ -5,6 +5,7 @@ No adverts, no subscription, and accounts are optional. Built with React Native 
 from a single codebase that also produces an installable web app.
 
 - **Two players** use the official international rules (15 reds, 147 on the table).
+- **Free scoring:** tap any ball to add its points to the player at the table, in any order and as often as you like (no countdown of reds). Tap **Finish frame** to give the frame to the higher score.
 - **Three to ten players** use rotation play with a choice of house rules for foul points.
 
 ## Features
@@ -155,7 +156,7 @@ npm run typecheck
 npm run lint
 ```
 
-`npm test` runs 244 automated tests of the rules engine and the save/resume layer.
+`npm test` runs 266 automated tests of the rules engine and the save/resume layer.
 See [TESTING.md](TESTING.md) for what is covered and the results.
 
 ## Project structure

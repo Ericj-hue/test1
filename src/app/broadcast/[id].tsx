@@ -13,7 +13,7 @@ import { IconButton } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Controls';
 import { goBack, Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
-import { ALL_BALLS, allAvailability, currentFrame, formatLabel, frameLead, liveState, matchStanding, playerName, pointsRemaining, rankedPlayers, type FrameEvent } from '@/engine';
+import { ALL_BALLS, currentFrame, formatLabel, frameLead, liveState, matchStanding, playerName, rankedPlayers, type FrameEvent } from '@/engine';
 import { feedback } from '@/services/feedback';
 import { app, useApp } from '@/store';
 import { gradient, radius, space, tabular, useTheme } from '@/theme';
@@ -47,7 +47,6 @@ export default function BroadcastScreen() {
   const over = state.phase === 'over';
   const striker = playerName(config, state.strikerId);
   const two = config.players.length === 2;
-  const availability = allAvailability(state, config);
   const order = two ? config.players.map((p) => p.id) : rankedPlayers(state, config).slice(0, 5);
 
   const record = (event: FrameEvent) => {
@@ -82,7 +81,7 @@ export default function BroadcastScreen() {
         </View>
 
         <View style={styles.middle}>
-          {tableWidth > 200 ? <Table3D key={frame.number} state={state} width={tableWidth} totalReds={config.totalReds} /> : null}
+          {tableWidth > 200 ? <Table3D key={frame.number} state={state} width={tableWidth} /> : null}
           <View style={styles.side}>
             <Fact label={over ? 'Winner' : 'At the table'} value={over ? playerName(config, state.winnerId) : striker} />
             <Fact label="Break" value={state.currentBreak} big />
@@ -91,7 +90,6 @@ export default function BroadcastScreen() {
                 <MiniBall key={i} ball={ball} size={13} />
               ))}
             </View>
-            <Fact label="Remaining" value={pointsRemaining(state)} />
             <Fact label="Lead" value={lead.leaderId ? `${playerName(config, lead.leaderId)} +${lead.margin}` : 'Level'} />
           </View>
         </View>
@@ -112,7 +110,7 @@ export default function BroadcastScreen() {
         {controls && !over && state.phase !== 'respot' ? (
           <View style={styles.controls}>
             {ALL_BALLS.map((ball) => (
-              <BallButton key={ball} ball={ball} size={40} availability={availability[ball]} onPress={() => record({ type: 'pot', ball })} onBlockedPress={feedback.blocked} />
+              <BallButton key={ball} ball={ball} size={40} availability="on" onPress={() => record({ type: 'pot', ball, manual: true })} onBlockedPress={feedback.blocked} />
             ))}
             <IconButton name="endTurn" label="End turn" filled onPress={() => record({ type: 'endTurn' })} testID="broadcast-end-turn" />
             <IconButton name="undo" label="Undo" filled onPress={() => app().undo(match.id)} />

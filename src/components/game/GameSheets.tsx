@@ -167,15 +167,12 @@ function CorrectForm({ config, state, onClose, onSubmit }: CorrectSheetProps) {
   const [scores, setScores] = useState<Record<string, number>>(() =>
     Object.fromEntries(config.players.map((p) => [p.id, state.stats[p.id].points])),
   );
-  const [reds, setReds] = useState(state.redsRemaining);
-  const canSetReds = validateEvent(state, { type: 'setReds', reds: state.redsRemaining }, config) === null;
 
   const events: FrameEvent[] = [];
   for (const player of config.players) {
     const delta = scores[player.id] - state.stats[player.id].points;
     if (delta !== 0) events.push({ type: 'adjustScore', playerId: player.id, delta });
   }
-  if (canSetReds && reds !== state.redsRemaining) events.push({ type: 'setReds', reds });
 
   const typeScore = async (playerId: string, name: string) => {
     const entered = await prompt({
@@ -239,21 +236,6 @@ function CorrectForm({ config, state, onClose, onSubmit }: CorrectSheetProps) {
           );
         })}
       </View>
-
-      {canSetReds ? (
-        <>
-          <Divider />
-          <View style={styles.correctRow}>
-            <View style={styles.flex}>
-              <AppText variant="strong">Reds on the table</AppText>
-              <AppText variant="caption" tone={reds === state.redsRemaining ? 'muted' : 'accent'}>
-                {reds === state.redsRemaining ? `Currently ${reds}` : `${state.redsRemaining} to ${reds}`}
-              </AppText>
-            </View>
-            <Stepper label="Reds on the table" value={reds} min={0} max={config.totalReds} onChange={setReds} />
-          </View>
-        </>
-      ) : null}
     </Sheet>
   );
 }

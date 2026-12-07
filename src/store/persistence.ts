@@ -6,7 +6,7 @@
  * after every shot only rewrites the match being played, and so no single
  * record can grow past platform row-size limits.
  */
-import { validateConfig, type Fixture, type FrameEvent, type FrameRecord, type Match, type Tournament } from '../engine';
+import { MAX_REDS, validateConfig, type Fixture, type FrameEvent, type FrameRecord, type Match, type Tournament } from '../engine';
 import { DEFAULT_SETTINGS, PROFILE_COLOURS, type AppData, type PlayerProfile, type Settings } from './types';
 
 export interface KeyValueStorage {
@@ -81,7 +81,10 @@ export function sanitiseSettings(raw: unknown): Settings {
     lastSetup = {
       names: setup.names.filter((name): name is string => typeof name === 'string').slice(0, 10),
       bestOf: typeof setup.bestOf === 'number' && Number.isInteger(setup.bestOf) ? setup.bestOf : 1,
-      totalReds: typeof setup.totalReds === 'number' && Number.isInteger(setup.totalReds) ? setup.totalReds : 15,
+      totalReds:
+        typeof setup.totalReds === 'number' && Number.isInteger(setup.totalReds) && setup.totalReds >= 0 && setup.totalReds <= MAX_REDS
+          ? setup.totalReds
+          : 15,
       foulDistribution: distribution === 'all' || distribution === 'manual' ? distribution : 'next',
     };
   }
@@ -132,11 +135,12 @@ function sanitiseFrame(raw: unknown, playerIds: Set<string>): FrameRecord | null
   if (isRecord(raw.result) && typeof raw.result.winnerId === 'string' && isRecord(raw.result.stats)) {
     result = raw.result as unknown as FrameRecord['result'];
   }
-  const extra: Pick<FrameRecord, 'redo' | 'log'> = {};
+  const extra: Pick<FrameRecord, 'redo' | 'log' | 'reds'> = {};
   if (Array.isArray(raw.redo) && raw.redo.length > 0) {
     extra.redo = raw.redo.filter((event) => isRecord(event) && typeof event.type === 'string') as unknown as FrameEvent[];
   }
   if (typeof raw.log === 'string') extra.log = raw.log;
+  if (typeof raw.reds === 'number' && Number.isInteger(raw.reds) && raw.reds >= 0 && raw.reds <= MAX_REDS) extra.reds = raw.reds;
   return {
     ...extra,
     number: raw.number,

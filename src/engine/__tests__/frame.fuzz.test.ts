@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ALL_BALLS } from '../balls';
+import { ALL_BALLS, BALL_VALUES } from '../balls';
 import { createFrame, isFinalBlack, isInPlay, minimumFoulPenalty, reduceFrame, replayFrame, validateEvent } from '../frame';
 import { freeBallChoices, pointsRemaining } from '../selectors';
 import type { AfterFoul, FoulDistribution, FrameEvent, FrameState, MatchConfig } from '../types';
@@ -29,6 +29,11 @@ function randomEvent(state: FrameState, cfg: MatchConfig, random: () => number, 
     const legal = ALL_BALLS.filter((ball) => validateEvent(state, { type: 'pot', ball }, cfg) === null);
     if (legal.length > 0) return pot(pick(legal));
   }
+  if (roll < 0.7) {
+    // Free scoring: any ball, any time. It scores but leaves the table as it is.
+    const onTable = ALL_BALLS.filter((ball) => validateEvent(state, { type: 'pot', ball, manual: true }, cfg) === null);
+    if (onTable.length > 0) return { type: 'pot', ball: pick(onTable), manual: true };
+  }
   if (roll < 0.88) return miss();
 
   const minimum = minimumFoulPenalty(state);
@@ -49,12 +54,13 @@ function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-function checkInvariants(state: FrameState, cfg: MatchConfig, redsLostToFouls: number): void {
+function checkInvariants(state: FrameState, cfg: MatchConfig, redsLostToFouls: number, freeReds = 0): void {
   const ids = cfg.players.map((p) => p.id);
 
   expect(state.redsRemaining).toBeGreaterThanOrEqual(0);
   expect(state.redsRemaining).toBeLessThanOrEqual(cfg.totalReds);
-  expect(sum(ids.map((id) => state.stats[id].redsPotted)) + state.redsRemaining + redsLostToFouls).toBe(cfg.totalReds);
+  // Reds scored freely never leave the table, so they are not part of this count.
+  expect(sum(ids.map((id) => state.stats[id].redsPotted)) - freeReds + state.redsRemaining + redsLostToFouls).toBe(cfg.totalReds);
 
   for (const id of ids) {
     const stats = state.stats[id];
@@ -97,24 +103,32 @@ function playFrame(cfg: MatchConfig, seed: number, options: FuzzOptions): { stat
   const events: FrameEvent[] = [];
   let state = createFrame(cfg, cfg.players[0].id);
   let redsLost = 0;
+  // Points from freely scored balls: they leave the table as it is, so they can take the total past 147.
+  let outOfOrder = 0;
+  let freeReds = 0;
   let previousRemaining = pointsRemaining(state);
 
   for (let step = 0; step < 5000 && state.phase !== 'over'; step++) {
     const event = randomEvent(state, cfg, random, options);
     const finalBlack = isFinalBlack(state);
+    if (event.type === 'pot' && event.manual) {
+      outOfOrder += BALL_VALUES[event.ball];
+      if (event.ball === 'red') freeReds += 1;
+    }
     state = reduceFrame(state, event, cfg);
     events.push(event);
     if (event.type === 'foul' && !finalBlack && event.after !== 'replace') redsLost += event.redsLost;
 
-    checkInvariants(state, cfg, redsLost);
+    checkInvariants(state, cfg, redsLost, freeReds);
 
     if (!options.freeBalls) {
       // Without free balls the points on the table can only ever go down...
       const remaining = pointsRemaining(state);
-      expect(remaining).toBeLessThanOrEqual(previousRemaining);
+      // (A tie-break brings the black back, worth 7, even if another colour was the last ball.)
+      if (state.phase !== 'respot' && state.phase !== 'blackOnly') expect(remaining).toBeLessThanOrEqual(previousRemaining);
       previousRemaining = remaining;
       // ...and nobody can pot more than the frame holds.
-      const potted = sum(cfg.players.map((p) => state.stats[p.id].pointsFromPots));
+      const potted = sum(cfg.players.map((p) => state.stats[p.id].pointsFromPots)) - outOfOrder;
       const ceiling = cfg.totalReds * 8 + 27 + 7 * 20; // generous allowance for re-spotted blacks
       expect(potted).toBeLessThanOrEqual(ceiling);
       if (state.phase !== 'respot' && state.phase !== 'blackOnly' && state.phase !== 'over') {

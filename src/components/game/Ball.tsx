@@ -110,15 +110,18 @@ interface BallButtonProps {
   ball: BallId;
   size: number;
   availability: BallAvailability;
+  /** Any ball still on the table can be recorded. */
   onPress: () => void;
-  /** Called when the ball is tapped while it is not the ball on. */
+  /** Called when the ball is tapped although it is no longer on the table. */
   onBlockedPress?: () => void;
+  /** Mark this ball as the recommended one (the official ball on). */
+  recommend?: boolean;
   /** Small counter shown on the ball (reds remaining). */
   badge?: number;
 }
 
 /** A large tappable ball on the scoring pad. */
-export function BallButton({ ball, size, availability, onPress, onBlockedPress, badge }: BallButtonProps) {
+export function BallButton({ ball, size, availability, onPress, onBlockedPress, badge, recommend = false }: BallButtonProps) {
   const theme = useTheme();
   const [scale] = useState(() => new Animated.Value(1));
   const paint = BALL_PAINT[ball];
@@ -130,21 +133,21 @@ export function BallButton({ ball, size, availability, onPress, onBlockedPress, 
 
   return (
     <Pressable
-      onPress={on ? onPress : onBlockedPress}
-      onPressIn={() => animateTo(on ? 0.88 : 0.96)}
+      onPress={gone ? onBlockedPress : onPress}
+      onPressIn={() => animateTo(gone ? 0.96 : 0.88)}
       onPressOut={() => animateTo(1)}
       accessibilityRole="button"
       accessibilityLabel={`${BALL_NAMES[ball]}, ${BALL_VALUES[ball]} ${BALL_VALUES[ball] === 1 ? 'point' : 'points'}`}
-      accessibilityState={{ disabled: !on }}
-      accessibilityHint={on ? 'Record this ball as potted' : gone ? 'No longer on the table' : 'Not the ball on'}
+      accessibilityState={{ disabled: gone }}
+      accessibilityHint={gone ? 'No longer on the table' : recommend && on ? 'Recommended ball. Record it as potted' : 'Record this ball as potted'}
       testID={`ball-${ball}`}
       style={[styles.button, { width: size, height: size }]}>
-      <Animated.View style={{ transform: [{ scale }], opacity: on ? 1 : gone ? 0.16 : 0.34 }}>
+      <Animated.View style={{ transform: [{ scale }], opacity: gone ? 0.16 : 1 }}>
         <View
           style={[
             styles.shadow,
             { width: size, height: size, borderRadius: size / 2 },
-            on && { boxShadow: '0px 10px 16px rgba(0, 0, 0, 0.6), 0px 0px 18px rgba(255, 236, 190, 0.16)' },
+            !gone && { boxShadow: '0px 10px 16px rgba(0, 0, 0, 0.6), 0px 0px 18px rgba(255, 236, 190, 0.16)' },
           ]}>
           {gone ? (
             <View
@@ -171,6 +174,9 @@ export function BallButton({ ball, size, availability, onPress, onBlockedPress, 
           </View>
         )}
       </Animated.View>
+      {recommend && on ? (
+        <View style={[styles.ring, { borderColor: theme.accent, width: size + 10, height: size + 10, borderRadius: (size + 10) / 2 }]} />
+      ) : null}
       {badge !== undefined && !gone ? (
         <View style={[styles.badge, { backgroundColor: theme.surfaceSolid, borderColor: theme.borderStrong }]}>
           <AppText maxFontSizeMultiplier={1} style={styles.badgeText}>
@@ -188,6 +194,7 @@ const styles = StyleSheet.create({
   shadow: { alignItems: 'center', justifyContent: 'center' },
   valueWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   value: { fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
+  ring: { position: 'absolute', borderWidth: 2.5, pointerEvents: 'none' },
   badge: {
     position: 'absolute',
     top: -4,

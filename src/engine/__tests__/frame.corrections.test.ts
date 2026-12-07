@@ -105,10 +105,11 @@ describe('correcting the number of reds', () => {
     expect(next.phase).toBe('clearance');
   });
 
-  it('is limited to the number of reds in the frame', () => {
-    expect(() => run(cfg, [setReds(16)])).toThrow('Reds must be between 0 and 15.');
-    expect(() => run(cfg, [setReds(-1)])).toThrow('Reds must be between 0 and 15.');
-    expect(() => run(cfg, [setReds(2.5)])).toThrow('Reds must be between 0 and 15.');
+  it('can be set to any whole number up to 99, more than the frame started with too', () => {
+    expect(run(cfg, [setReds(21)]).redsRemaining).toBe(21);
+    expect(() => run(cfg, [setReds(100)])).toThrow('Reds must be between 0 and 99.');
+    expect(() => run(cfg, [setReds(-1)])).toThrow('Reds must be between 0 and 99.');
+    expect(() => run(cfg, [setReds(2.5)])).toThrow('Reds must be between 0 and 99.');
   });
 
   it('is refused once colours have been cleared', () => {

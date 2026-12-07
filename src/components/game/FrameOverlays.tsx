@@ -143,7 +143,7 @@ export function FrameSummary({ match, state, onUndo, onNextFrame, onFinish }: Fr
         {state.maximumBy ? (
           <View style={[styles.banner, { backgroundColor: theme.accent }]}>
             <AppText style={[styles.bannerText, { color: theme.onAccent }]}>
-              MAXIMUM BREAK · 147 by {playerName(config, state.maximumBy)}
+              MAXIMUM BREAK · {state.stats[state.maximumBy]?.highestBreak} by {playerName(config, state.maximumBy)}
             </AppText>
           </View>
         ) : null}

@@ -49,8 +49,11 @@ export const SPOTS: Record<ColourId, readonly [number, number]> = {
   black: [123.7, 0],
 };
 
-/** Reds leave the pack from the front, the way it usually opens up. */
-export const RED_SPOTS: readonly (readonly [number, number])[] = Array.from({ length: 5 }, (_, row) =>
+/**
+ * The pack, back row first. 15 reds fill the usual five rows; bigger packs add
+ * rows behind (up to 36 are drawn). Reds leave from the front.
+ */
+export const RED_SPOTS: readonly (readonly [number, number])[] = Array.from({ length: 8 }, (_, row) =>
   Array.from({ length: row + 1 }, (__, i) => [104.1 + row * 1.74, (i - row / 2) * 2.02] as const),
 ).flat().reverse();
 

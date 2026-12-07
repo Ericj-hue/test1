@@ -6,7 +6,7 @@ Date: 17 November 2026 · Expo SDK 58 · React Native 0.88
 
 | Check | Result |
 | --- | --- |
-| Automated tests (`npm test`) | **244 passed, 0 failed** (13 test files) |
+| Automated tests (`npm test`) | **266 passed, 0 failed** (15 test files) |
 | Type check (`npm run typecheck`) | Clean |
 | Lint (`npm run lint`) | Clean |
 | Expo project health (`npx expo-doctor`) | 20 of 20 checks passed |

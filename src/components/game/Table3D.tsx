@@ -12,7 +12,6 @@ import { pocketFor, project, RED_SPOTS, SPOTS, TABLE_PICTURE } from './tableCame
 interface Table3DProps {
   state: FrameState;
   width: number;
-  totalReds: number;
 }
 
 /** Height of the table picture at a given width. */
@@ -33,7 +32,7 @@ const BOOST = 2.05;
  * The table as it stands: which balls are still up, on their spots. Reds are
  * shown in the pack, since a scoreboard does not know where they have rolled.
  */
-export function Table3D({ state, width, totalReds }: Table3DProps) {
+export function Table3D({ state, width }: Table3DProps) {
   const theme = useTheme();
   const animation = useApp((s) => s.settings.animation);
   const height = tableHeight(width);
@@ -48,16 +47,16 @@ export function Table3D({ state, width, totalReds }: Table3DProps) {
     if (animation === 'off' || breakBalls.length !== before.balls + 1) return;
     const ball = breakBalls[breakBalls.length - 1];
     if (ball === 'free') return;
-    const from = ball === 'red' ? (RED_SPOTS[totalReds - before.reds] ?? RED_SPOTS[0]) : SPOTS[ball];
+    const from = ball === 'red' ? (RED_SPOTS[RED_SPOTS.length - Math.min(RED_SPOTS.length, before.reds)] ?? RED_SPOTS[0]) : SPOTS[ball];
     const drop = { key: nextKey.current++, ball, from };
     setDrops((list) => [...list.slice(-2), drop]);
-  }, [animation, breakBalls, redsRemaining, totalReds]);
+  }, [animation, breakBalls, redsRemaining]);
 
   const onlyBlack = state.phase === 'respot' || state.phase === 'blackOnly';
   const colours = onlyBlack ? (['black'] as const) : COLOUR_ORDER.filter((colour) => state.colours.includes(colour));
   const standing: { id: string; ball: BallId; at: readonly [number, number] }[] = [
-    // A pack smaller than 15 loses the front of the triangle.
-    ...RED_SPOTS.slice(15 - Math.min(15, redsRemaining)).map((at, i) => ({ id: `red${i}`, ball: 'red' as BallId, at })),
+    // The pack is drawn from the front of the triangle, as many rows as the reds need.
+    ...RED_SPOTS.slice(RED_SPOTS.length - Math.min(RED_SPOTS.length, redsRemaining)).map((at, i) => ({ id: `red${i}`, ball: 'red' as BallId, at })),
     ...colours.map((colour) => ({ id: colour, ball: colour as BallId, at: SPOTS[colour] })),
   ].sort((a, b) => a.at[1] - b.at[1]);
 

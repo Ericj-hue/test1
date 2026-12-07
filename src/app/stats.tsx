@@ -21,7 +21,7 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: 'frames', label: 'Frames' },
   { value: 'fifties', label: '50+' },
   { value: 'centuries', label: 'Centuries' },
-  { value: 'maximums', label: '147s' },
+  { value: 'maximums', label: 'Maximums' },
   { value: 'average', label: 'Pts / frame' },
   { value: 'points', label: 'Points' },
 ];

@@ -93,7 +93,12 @@ export function ballOnInfo(state: FrameState): BallOnInfo {
         : {
             ball: on,
             label: BALL_NAMES[on],
-            hint: state.colours.length === 1 ? 'Final black - a pot or foul ends the frame' : 'Colours in order',
+            hint:
+              state.colours.length > 1
+                ? 'Colours in order'
+                : on === 'black'
+                  ? 'Final black - a pot or foul ends the frame'
+                  : `Last ball: the ${on} - a pot or foul ends the frame`,
           };
     }
     case 'blackOnly':

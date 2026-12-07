@@ -35,7 +35,7 @@ export function describeEvent(event: FrameEvent, config: MatchConfig, strikerId:
     case 'respotBlack':
       return 're-spotted black';
     case 'concede':
-      return `frame awarded to ${playerName(config, event.winnerId)}`;
+      return event.finished ? `frame finished, won by ${playerName(config, event.winnerId)}` : `frame awarded to ${playerName(config, event.winnerId)}`;
   }
 }
 
@@ -66,6 +66,8 @@ export function endReasonLabel(reason: EndReason): string {
       return 'Re-spotted black';
     case 'conceded':
       return 'Frame conceded';
+    case 'finished':
+      return 'Frame finished';
   }
 }
 
@@ -119,7 +121,7 @@ export function formatMatchText(match: Match): string {
   for (const player of config.players) {
     const mine = totals[player.id];
     const extras: string[] = [];
-    if (mine.maximums > 0) extras.push(`${mine.maximums} x 147`);
+    if (mine.maximums > 0) extras.push(`${mine.maximums} x maximum`);
     else if (mine.centuries > 0) extras.push(`${mine.centuries} x 100+`);
     lines.push(`${player.name}: ${mine.highestBreak}${extras.length ? ` (${extras.join(', ')})` : ''}`);
   }

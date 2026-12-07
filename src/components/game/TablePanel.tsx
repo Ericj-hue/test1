@@ -2,11 +2,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import {
-  ballOnInfo,
   frameLead,
   playerName,
-  pointsRemaining,
-  snookersRequired,
   type BreakBall,
   type FrameState,
   type MatchConfig,
@@ -26,10 +23,9 @@ const TRAIL_GAP = 3;
 const TRAIL_ROWS = 3;
 const BREAK_BLOCK = 76;
 
-/** The state of the table: ball on, reds left, points remaining, lead and the current break. */
+/** Who is playing, the lead and the current break. */
 export function TablePanel({ config, state, width }: TablePanelProps) {
   const theme = useTheme();
-  const on = ballOnInfo(state);
   const lead = frameLead(state, config);
   const leaderName = lead.leaderId ? playerName(config, lead.leaderId) : null;
 
@@ -44,21 +40,10 @@ export function TablePanel({ config, state, width }: TablePanelProps) {
   return (
     <View style={[styles.panel, { width, backgroundColor: theme.surface, borderColor: theme.border, boxShadow: theme.glass }]}>
       <View style={styles.tiles}>
-        <Tile label="Ball on" testID="tile-ball-on">
-          <View style={styles.ballOn}>
-            {on.ball && !state.freeBall ? <MiniBall ball={on.ball} size={18} /> : null}
-            <AppText numberOfLines={1} style={[styles.tileValue, styles.ballOnText]}>
-              {on.label}
-            </AppText>
-          </View>
-        </Tile>
-        <Divider />
-        <Tile label="Reds" testID="tile-reds">
-          <AppText style={[styles.tileValue, tabular]}>{state.redsRemaining}</AppText>
-        </Tile>
-        <Divider />
-        <Tile label="Remaining" testID="tile-remaining">
-          <AppText style={[styles.tileValue, tabular]}>{pointsRemaining(state)}</AppText>
+        <Tile label={state.phase === 'over' ? 'Winner' : 'Playing'} testID="tile-playing">
+          <AppText numberOfLines={1} style={[styles.tileValue, styles.ballOnText]}>
+            {playerName(config, state.phase === 'over' && state.winnerId ? state.winnerId : state.strikerId)}
+          </AppText>
         </Tile>
         <Divider />
         <Tile label="Lead" testID="tile-lead">
@@ -115,24 +100,12 @@ function Divider() {
   return <View style={[styles.divider, { backgroundColor: theme.border }]} />;
 }
 
-/** One-line guidance under the table panel: what is on, or who needs snookers. */
-export function statusMessage(config: MatchConfig, state: FrameState): { text: string; warn: boolean } {
-  if (state.phase === 'over' || state.phase === 'respot') return { text: ballOnInfo(state).hint, warn: false };
-  const striker = playerName(config, state.strikerId);
-  const needed = snookersRequired(state, config, state.strikerId);
-  if (needed > 0) {
-    return { text: `${striker} needs ${needed} ${needed === 1 ? 'snooker' : 'snookers'}`, warn: true };
-  }
-  return { text: `${striker} - ${ballOnInfo(state).hint.toLowerCase()}`, warn: false };
-}
-
 const styles = StyleSheet.create({
   panel: { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden' },
   tiles: { flexDirection: 'row', alignItems: 'stretch' },
   tile: { flex: 1, paddingVertical: space.sm, paddingHorizontal: 6, alignItems: 'center', gap: 2, minHeight: 54 },
   tileLabel: { fontSize: 10, letterSpacing: 0.7 },
   tileValue: { fontSize: 20, fontWeight: '800', lineHeight: 24 },
-  ballOn: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
   ballOnText: { fontSize: 16, flexShrink: 1 },
   divider: { width: StyleSheet.hairlineWidth, marginVertical: space.sm },
   rule: { height: StyleSheet.hairlineWidth },

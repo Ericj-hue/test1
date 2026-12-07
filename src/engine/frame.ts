@@ -16,7 +16,7 @@
  *  - When only the black remains, the first score or foul ends the frame,
  *    unless the scores are then level - in which case the black is re-spotted.
  */
-import { BALL_VALUES, COLOUR_ORDER, MAX_FOUL, MAXIMUM_BREAK, MIN_FOUL, STANDARD_REDS } from './balls';
+import { BALL_VALUES, COLOUR_ORDER, MAX_FOUL, MAX_REDS, maximumBreak, MIN_FOUL } from './balls';
 import {
   RuleError,
   type BallId,
@@ -25,6 +25,7 @@ import {
   type EndReason,
   type FoulEvent,
   type FrameEvent,
+  type FrameRecord,
   type FrameState,
   type MatchConfig,
   type PlayerFrameStats,
@@ -47,6 +48,11 @@ export function emptyStats(): PlayerFrameStats {
   };
 }
 
+/** The match settings for one frame, which may have started with its own number of reds. */
+export function frameConfig(config: MatchConfig, frame: Pick<FrameRecord, 'reds'>): MatchConfig {
+  return frame.reds === undefined || frame.reds === config.totalReds ? config : { ...config, totalReds: frame.reds };
+}
+
 export function createFrame(config: MatchConfig, breakerId: string): FrameState {
   const stats: Record<string, PlayerFrameStats> = {};
   for (const player of config.players) stats[player.id] = emptyStats();
@@ -62,6 +68,9 @@ export function createFrame(config: MatchConfig, breakerId: string): FrameState 
     currentBreak: 0,
     breakBalls: [],
     breakUsedFreeBall: false,
+    breakManual: false,
+    startReds: config.totalReds,
+    redsAdjusted: false,
     stats,
     eligibleIds: config.players.map((p) => p.id),
     winnerId: null,
@@ -176,7 +185,15 @@ export function calculateFoulPenalty(state: FrameState, input: FoulInput = {}): 
 // Validation
 // ---------------------------------------------------------------------------
 
-function validatePot(state: FrameState, ball: BallId, sameStroke: boolean): string | null {
+/** Free scoring: any ball can be added while the frame is in play. */
+function canScore(state: FrameState): string | null {
+  if (state.phase === 'respot') return 'Choose who plays first at the re-spotted black.';
+  if (state.phase === 'over') return 'The frame is over.';
+  return null;
+}
+
+function validatePot(state: FrameState, ball: BallId, sameStroke: boolean, manual = false): string | null {
+  if (manual) return canScore(state);
   switch (state.phase) {
     case 'red':
       if (ball !== 'red') {
@@ -236,7 +253,7 @@ function validateFoul(state: FrameState, event: FoulEvent, config: MatchConfig):
 export function validateEvent(state: FrameState, event: FrameEvent, config: MatchConfig): string | null {
   switch (event.type) {
     case 'pot':
-      return validatePot(state, event.ball, event.sameStroke === true);
+      return validatePot(state, event.ball, event.sameStroke === true, event.manual === true);
 
     case 'freeBallPot':
       if (!state.freeBall) return 'No free ball has been awarded.';
@@ -268,8 +285,8 @@ export function validateEvent(state: FrameState, event: FrameEvent, config: Matc
       const allColoursUp = state.colours.length === COLOUR_ORDER.length;
       const allowed = state.phase === 'red' || state.phase === 'colour' || (state.phase === 'clearance' && allColoursUp);
       if (!allowed) return 'Reds can only be corrected before the colours are cleared.';
-      if (!Number.isInteger(event.reds) || event.reds < 0 || event.reds > config.totalReds) {
-        return `Reds must be between 0 and ${config.totalReds}.`;
+      if (!Number.isInteger(event.reds) || event.reds < 0 || event.reds > MAX_REDS) {
+        return `Reds must be between 0 and ${MAX_REDS}.`;
       }
       return null;
     }
@@ -296,6 +313,11 @@ export function validateEvent(state: FrameState, event: FrameEvent, config: Matc
     case 'concede':
       if (state.phase === 'over') return 'The frame is over.';
       if (!state.stats[event.winnerId]) return 'Unknown player.';
+      if (event.finished) {
+        const top = leadersOf(state, config);
+        if (top.length !== 1) return 'The scores are level: choose the winner with "End this frame".';
+        if (top[0] !== event.winnerId) return 'The frame goes to the player with the most points.';
+      }
       return null;
   }
 }
@@ -323,6 +345,7 @@ function closeBreak(s: FrameState): void {
   s.currentBreak = 0;
   s.breakBalls = [];
   s.breakUsedFreeBall = false;
+  s.breakManual = false;
 }
 
 function addPot(s: FrameState, config: MatchConfig, value: number, trail: BreakBall): void {
@@ -332,7 +355,10 @@ function addPot(s: FrameState, config: MatchConfig, value: number, trail: BreakB
   s.currentBreak += value;
   s.breakBalls.push(trail);
   if (s.currentBreak > stats.highestBreak) stats.highestBreak = s.currentBreak;
-  if (s.currentBreak === MAXIMUM_BREAK && !s.breakUsedFreeBall && config.totalReds === STANDARD_REDS) {
+  // A maximum clears every ball the frame started with (147 with 15 reds), with no free ball,
+  // no ball out of order and no change to the number of reds.
+  const reds = s.startReds ?? config.totalReds;
+  if (reds > 0 && s.currentBreak === maximumBreak(reds) && !s.breakUsedFreeBall && !s.breakManual && !s.redsAdjusted) {
     s.maximumBy = s.strikerId;
   }
 }
@@ -377,6 +403,20 @@ function applyEvent(state: FrameState, event: FrameEvent, config: MatchConfig): 
     case 'pot': {
       const stats = s.stats[s.strikerId];
       const wasRespot = state.phase === 'blackOnly';
+      if (event.manual) {
+        // Free scoring: the ball's points go to the player at the table, in any
+        // order and as often as needed. Nothing is counted down on the table;
+        // the frame ends with "Finish frame".
+        s.freeBall = false;
+        s.canExtraRed = false;
+        s.breakManual = true;
+        if (event.ball === 'red') stats.redsPotted += 1;
+        else stats.coloursPotted += 1;
+        addPot(s, config, BALL_VALUES[event.ball], event.ball);
+        return s;
+      }
+      // A ball recorded outside the official order still scores, but the break can no longer be a 147.
+      if (validatePot(state, event.ball, event.sameStroke === true) !== null) s.breakManual = true;
       s.freeBall = false;
       if (event.ball === 'red') {
         s.redsRemaining -= 1;
@@ -389,12 +429,14 @@ function applyEvent(state: FrameState, event: FrameEvent, config: MatchConfig): 
       stats.coloursPotted += 1;
       s.canExtraRed = false;
       addPot(s, config, BALL_VALUES[event.ball], event.ball);
-      if (state.phase === 'colour') {
+      if (state.phase === 'colour' || state.phase === 'red') {
         // The colour is re-spotted; back to a red, or on to the yellow after the last red.
+        // (A colour recorded by hand while a red is on is also re-spotted.)
         s.phase = openingPhase(s);
       } else {
-        // Clearance or re-spotted black: the colour stays down.
-        s.colours = s.colours.slice(1);
+        // Clearance or re-spotted black: the colour stays down. By hand it may
+        // be any colour still on the table; the lowest one left stays the ball on.
+        s.colours = s.colours.filter((colour) => colour !== event.ball);
         if (s.colours.length === 0) settle(s, config, wasRespot ? 'respottedBlack' : 'cleared');
       }
       return s;
@@ -469,7 +511,8 @@ function applyEvent(state: FrameState, event: FrameEvent, config: MatchConfig): 
       stats.points += event.delta;
       stats.adjustments += event.delta;
       // A correction after the final black can change (or create) the result.
-      if (s.phase === 'respot' || (s.phase === 'over' && s.endReason !== 'conceded')) {
+      // A frame ended by hand (conceded or Finish frame) keeps its result.
+      if (s.phase === 'respot' || (s.phase === 'over' && s.endReason !== 'conceded' && s.endReason !== 'finished')) {
         const reason = s.endReason ?? 'cleared';
         const top = leadersOf(s, config);
         if (top.length === 1) {
@@ -488,6 +531,7 @@ function applyEvent(state: FrameState, event: FrameEvent, config: MatchConfig): 
 
     case 'setReds': {
       s.redsRemaining = event.reds;
+      s.redsAdjusted = true;
       s.canExtraRed = false;
       if (s.phase === 'red' && s.redsRemaining === 0) s.phase = 'clearance';
       else if (s.phase === 'clearance' && s.redsRemaining > 0) s.phase = 'red';
@@ -525,7 +569,7 @@ function applyEvent(state: FrameState, event: FrameEvent, config: MatchConfig): 
       s.canExtraRed = false;
       s.phase = 'over';
       s.winnerId = event.winnerId;
-      s.endReason = 'conceded';
+      s.endReason = event.finished ? 'finished' : 'conceded';
       return s;
     }
   }

@@ -17,7 +17,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'break20', group: 'Breaks', title: 'Off the mark', description: 'Make a break of 20', target: 20 },
   { id: 'break50', group: 'Breaks', title: 'Half century', description: 'Make a break of 50', target: 50 },
   { id: 'break100', group: 'Breaks', title: 'Century', description: 'Make a break of 100', target: 100 },
-  { id: 'break147', group: 'Breaks', title: 'Maximum', description: 'Make a 147', target: 1 },
+  { id: 'break147', group: 'Breaks', title: 'Maximum', description: 'Clear the whole table in one visit (147 with 15 reds)', target: 1 },
   { id: 'centuries10', group: 'Breaks', title: 'Century club', description: 'Make 10 century breaks', target: 10 },
   { id: 'win1', group: 'Matches', title: 'First win', description: 'Win a match', target: 1 },
   { id: 'win10', group: 'Matches', title: 'Regular winner', description: 'Win 10 matches', target: 10 },

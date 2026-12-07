@@ -2,6 +2,7 @@ export * from './achievements';
 export * from './analytics';
 export * from './balls';
 export * from './frame';
+export * from './history';
 export * from './match';
 export * from './replayLog';
 export * from './selectors';

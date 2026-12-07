@@ -18,35 +18,34 @@ import {
   type MenuAction,
 } from '@/components/game/GameSheets';
 import { FrameTimer } from '@/components/game/FrameTimer';
+import { ShotHistory } from '@/components/game/ShotHistory';
 import { Table3D, tableHeight } from '@/components/game/Table3D';
 import { Scoreboard, scoreboardHeight } from '@/components/game/Scoreboard';
-import { statusMessage, TablePanel } from '@/components/game/TablePanel';
-import { AppText } from '@/components/ui/AppText';
+import { TablePanel } from '@/components/game/TablePanel';
 import { Button, IconButton } from '@/components/ui/Button';
-import { Chip, EmptyState } from '@/components/ui/Controls';
+import { EmptyState } from '@/components/ui/Controls';
 import { useConfirm } from '@/components/ui/Dialog';
 import { goBack, Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import {
   canRedo,
+  canRemoveLastShot,
   canUndo,
   currentFrame,
   describeEvent,
   formatLabel,
+  leadersOf,
   freeBallValue,
   liveState,
   matchStanding,
   playerName,
-  validateEvent,
-  type BallAvailability,
-  type BallId,
   type FrameEvent,
   type FrameState,
   type Match,
 } from '@/engine';
 import { feedback } from '@/services/feedback';
 import { app, appStore, useApp } from '@/store';
-import { MAX_CONTENT_WIDTH, space, useTheme } from '@/theme';
+import { MAX_CONTENT_WIDTH, space } from '@/theme';
 
 type SheetName = 'menu' | 'foul' | 'correct' | 'endFrame' | 'striker' | 'freeBall' | 'stats';
 
@@ -100,7 +99,6 @@ function KeepAwake() {
 }
 
 function Game({ match }: { match: Match }) {
-  const theme = useTheme();
   const toast = useToast();
   const confirm = useConfirm();
   const insets = useSafeAreaInsets();
@@ -109,6 +107,8 @@ function Game({ match }: { match: Match }) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [foulPreset, setFoulPreset] = useState<FoulPreset | null>(null);
   const [boardSpace, setBoardSpace] = useState<number | null>(null);
+  // The scoring area fills the screen; the shot history is below it.
+  const [viewport, setViewport] = useState<number | null>(null);
   const [party, setParty] = useState<CelebrationInfo | null>(null);
   const partyKey = useRef(1);
   const endParty = useCallback(() => setParty(null), []);
@@ -137,7 +137,6 @@ function Game({ match }: { match: Match }) {
   const compact = available - fixedHeight - ballPadHeight(contentWidth, false) < scoreboardHeight(playerCount);
 
   const strikerName = playerName(config, state.strikerId);
-  const status = statusMessage(config, state);
   const inPlay = state.phase !== 'over' && state.phase !== 'respot';
 
   const celebrate = (kind: CelebrationInfo['kind'], heading: string, name: string) =>
@@ -152,8 +151,8 @@ function Game({ match }: { match: Match }) {
       const crossed = (target: number) => before.currentBreak < target && total >= target;
       if (after.maximumBy && !before.maximumBy) {
         feedback.milestone();
-        celebrate('maximum', '147', `Maximum break · ${strikerName}`);
-        if (quiet) toast.show({ message: `MAXIMUM BREAK! ${strikerName} makes a 147`, tone: 'celebrate', duration: 5000 });
+        celebrate('maximum', 'MAXIMUM', `${total} · ${strikerName}`);
+        if (quiet) toast.show({ message: `MAXIMUM BREAK! ${strikerName} makes ${total}`, tone: 'celebrate', duration: 5000 });
       } else if (crossed(100)) {
         feedback.milestone();
         celebrate('century', 'CENTURY', `${total} · ${strikerName}`);
@@ -194,24 +193,21 @@ function Game({ match }: { match: Match }) {
     setSheet('foul');
   };
 
-  const onBlocked = (ball: BallId, availability: BallAvailability) => {
-    feedback.blocked();
-    const reason = validateEvent(state, { type: 'pot', ball }, config) ?? `The ${ball} cannot be scored now.`;
-    if (availability === 'gone') {
-      toast.show({ message: reason, tone: 'warning' });
+  /** Ends the frame: the player with the most points wins it. */
+  const finishFrame = async () => {
+    const top = leadersOf(state, config);
+    if (top.length !== 1) {
+      toast.show({ message: 'The scores are level. Choose who wins the frame.', tone: 'warning' });
+      setSheet('endFrame');
       return;
     }
-    if (ball === 'red' && state.canExtraRed) {
-      toast.show({ message: 'A colour comes next. If another red fell in the same shot, use "+1 red, same shot".', tone: 'warning' });
-      return;
-    }
-    // The ball is on the table but is not the ball on - potting it is a foul.
-    toast.show({
-      message: `${reason} Potted the ${ball} by mistake?`,
-      tone: 'warning',
-      actionLabel: 'Record foul',
-      onAction: () => openFoul({ kind: 'illegalPot', ballInvolved: ball }),
+    const winner = playerName(config, top[0]);
+    const confirmed = await confirm({
+      title: `Finish frame ${frame.number}?`,
+      message: `${winner} wins the frame with ${state.stats[top[0]].points} points.`,
+      confirmLabel: 'Finish frame',
     });
+    if (confirmed) record({ type: 'concede', winnerId: top[0], finished: true });
   };
 
   const undo = () => {
@@ -222,6 +218,12 @@ function Game({ match }: { match: Match }) {
     const updated = appStore.getState().matches.find((m) => m.id === match.id);
     const restored = updated ? liveState(updated) : null;
     toast.show({ message: `Undone: ${describeEvent(last, config, restored?.strikerId ?? state.strikerId)}` });
+  };
+
+  const removeLastEntry = () => {
+    if (!canRemoveLastShot(match)) return;
+    app().removeLastShot(match.id);
+    feedback.undo();
   };
 
   const redo = () => {
@@ -335,16 +337,24 @@ function Game({ match }: { match: Match }) {
       }>
       {keepAwake ? <KeepAwake /> : null}
 
-      <View style={styles.body}>
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.page}
+        onLayout={(event) => setViewport(Math.round(event.nativeEvent.layout.height))}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+        testID="game-scroll">
+      <View style={[styles.body, viewport ? { height: viewport } : styles.flex]}>
         <View style={styles.top} onLayout={(event) => setBoardSpace(Math.round(event.nativeEvent.layout.height))}>
           <ScrollView
             style={styles.boardScroll}
             contentContainerStyle={styles.boardContent}
+            nestedScrollEnabled
             showsVerticalScrollIndicator={false}>
             <Scoreboard config={config} state={state} wins={standing.wins} width={contentWidth} maxHeight={boardHeight} />
             {withTable ? (
               <View style={styles.table}>
-                <Table3D key={frame.number} state={state} width={contentWidth} totalReds={config.totalReds} />
+                <Table3D key={frame.number} state={state} width={contentWidth} />
               </View>
             ) : null}
           </ScrollView>
@@ -363,23 +373,9 @@ function Game({ match }: { match: Match }) {
                 onPress={() => setSheet('freeBall')}
                 testID="free-ball"
               />
-            ) : state.canExtraRed ? (
-              <Chip
-                label="+1 red, same shot"
-                icon="plus"
-                onPress={() => record({ type: 'pot', ball: 'red', sameStroke: true })}
-                testID="extra-red"
-              />
-            ) : (
-              <AppText
-                variant="caption"
-                center
-                numberOfLines={2}
-                testID="status-text"
-                style={{ color: status.warn ? theme.danger : theme.textDim }}>
-                {status.text}
-              </AppText>
-            )}
+            ) : inPlay ? (
+              <Button label="Finish frame" icon="flag" size="sm" onPress={() => void finishFrame()} testID="finish-frame" />
+            ) : null}
           </View>
 
           <BallPad
@@ -387,8 +383,7 @@ function Game({ match }: { match: Match }) {
             state={state}
             width={contentWidth}
             compact={compact}
-            onPot={(ball) => record({ type: 'pot', ball })}
-            onBlocked={onBlocked}
+            onPot={(ball) => record({ type: 'pot', ball, manual: true })}
           />
 
           <View style={[styles.actions, { width: contentWidth }]}>
@@ -420,6 +415,10 @@ function Game({ match }: { match: Match }) {
           </View>
         </View>
       </View>
+      <View style={styles.history}>
+        <ShotHistory match={match} canRemove={canRemoveLastShot(match)} onRemoveLast={removeLastEntry} />
+      </View>
+      </ScrollView>
 
       <Celebration info={party} onDone={endParty} />
       <MenuSheet visible={sheet === 'menu'} config={config} state={state} onClose={() => setSheet(null)} onAction={onMenu} />
@@ -491,7 +490,10 @@ function Game({ match }: { match: Match }) {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, alignItems: 'center', paddingHorizontal: space.lg, paddingBottom: space.md },
+  flex: { flex: 1 },
+  page: { flexGrow: 1 },
+  history: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', paddingHorizontal: space.lg },
+  body: { alignItems: 'center', paddingHorizontal: space.lg, paddingBottom: space.md },
   top: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: 60 },
   boardScroll: { flexGrow: 0, alignSelf: 'stretch' },
   boardContent: { alignItems: 'center', paddingTop: space.xs, paddingBottom: space.md },
