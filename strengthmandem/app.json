@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "StrengthMandem",
+    "slug": "strengthmandem",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "strengthmandem",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07090C",
+    "ios": {
+      "bundleIdentifier": "com.strengthmandem.app",
+      "supportsTablet": true,
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.strengthmandem.app",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "output": "single" },
+    "plugins": [
+      "expo-router",
+      ["expo-splash-screen", { "backgroundColor": "#07090C" }],
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "StrengthMandem imports lifting videos you choose so you can review and measure them.",
+          "cameraPermission": "StrengthMandem records your lifts so you can review and measure them.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}
