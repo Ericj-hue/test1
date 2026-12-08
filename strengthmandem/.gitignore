@@ -10,3 +10,5 @@ expo-env.d.ts
 # Generated native projects (Continuous Native Generation)
 /android
 /ios
+/dist
+*.apk
