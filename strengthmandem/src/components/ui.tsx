@@ -302,7 +302,7 @@ export function Chips<T extends string>({ options, selected, onToggle, label, hi
         {options.map((o) => {
           const on = selected.includes(o.value);
           return (
-            <Pressable key={o.value} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onToggle(o.value)} style={[styles.chip, on && styles.chipOn]}>
+            <Pressable key={o.value} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} onPress={() => onToggle(o.value)} style={[styles.chip, on && styles.chipOn]}>
               <Text style={{ color: on ? color.cyan : color.textDim, fontSize: 13, fontWeight: '600' }}>{o.label}</Text>
             </Pressable>
           );
@@ -381,7 +381,7 @@ export function Table({ head, rows, highlight }: { head: string[]; rows: (string
     return Math.min(170, Math.max(i === 0 ? 36 : 56, Math.ceil(longest) + 14));
   });
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} focusable>
       <View>
         <View style={[styles.tr, { borderBottomColor: color.lineStrong }]}>
           {head.map((h, i) => (

@@ -45,7 +45,7 @@ export interface Series {
 }
 
 /** Time-series line chart. x values are timestamps (ms). */
-export function LineChart({ series, height = 180, yUnit, area = true, empty }: { series: Series[]; height?: number; yUnit?: string; area?: boolean; empty?: string }) {
+export function LineChart({ series, height = 180, yUnit, area = true, empty, inspectable = true }: { series: Series[]; height?: number; yUnit?: string; area?: boolean; empty?: string; /** false inside a tappable card, so taps go to the card */ inspectable?: boolean }) {
   const { width, onLayout } = useWidth();
   const [active, setActive] = useState<{ x: number; y: number; s: string } | null>(null);
   const all = series.flatMap((s) => s.points);
@@ -99,18 +99,21 @@ export function LineChart({ series, height = 180, yUnit, area = true, empty }: {
           </G>
         )}
       </Svg>
-      <Pressable
-        accessibilityLabel="Chart: tap to inspect a value"
-        style={{ position: 'absolute', left: PAD.l, right: PAD.r, top: 0, bottom: PAD.b }}
-        onPress={(e) => {
-          const [tx] = tapPoint(e);
-          if (!Number.isFinite(tx) || !w) return;
-          const x = x0 + (tx / w) * (x1 - x0);
-          let best: { x: number; y: number; s: string } | null = null;
-          for (const s of series) for (const p of s.points) if (!best || Math.abs(p.x - x) < Math.abs(best.x - x)) best = { ...p, s: s.name };
-          setActive(best);
-        }}
-      />
+      {inspectable && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Chart: tap to inspect a value"
+          style={{ position: 'absolute', left: PAD.l, right: PAD.r, top: 0, bottom: PAD.b }}
+          onPress={(e) => {
+            const [tx] = tapPoint(e);
+            if (!Number.isFinite(tx) || !w) return;
+            const x = x0 + (tx / w) * (x1 - x0);
+            let best: { x: number; y: number; s: string } | null = null;
+            for (const s of series) for (const p of s.points) if (!best || Math.abs(p.x - x) < Math.abs(best.x - x)) best = { ...p, s: s.name };
+            setActive(best);
+          }}
+        />
+      )}
       {active && (
         <View style={{ position: 'absolute', top: 0, right: PAD.r, backgroundColor: color.graphiteRaised, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 }}>
           <T v="small" style={{ color: color.text }}>{`${formatDate(new Date(active.x))} · ${fmtTick(active.y)}${yUnit ? ' ' + yUnit : ''}`}</T>

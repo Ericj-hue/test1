@@ -138,6 +138,7 @@ export default function Overview() {
       <Panel key="trend" label="Performance trends" title="Estimated 1RM" onPress={() => router.push('/performance')}>
         <LineChart
           area={false}
+          inspectable={false}
           yUnit={u.unit}
           series={FAMILIES.map((f) => ({ name: FAMILY_LABEL[f], points: e1rmHistory(sessions, { family: f }, settings.formula).map((p) => ({ x: new Date(p.date).getTime(), y: u.fromKg(p.e1rm) })) }))}
           empty="Log your main lifts over a few sessions to see trends."

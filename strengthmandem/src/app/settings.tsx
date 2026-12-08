@@ -91,9 +91,13 @@ export default function Settings() {
         <Field label="Import data (paste exported JSON)" value={importText} onChangeText={setImportText} multiline placeholder='{"version":1,…}' />
         <Button variant="secondary" title="Import and replace" disabled={!importText.trim()} onPress={() => {
           try {
-            const data = JSON.parse(importText) as AppData;
-            if (data.version !== 1 || !Array.isArray(data.sessions)) throw new Error('This is not a StrengthMandem export.');
-            confirmMsg('Replace all data?', 'Current data on this device will be replaced by the import.', () => { importData(data); setImportText(''); alertMsg('Imported', `${data.sessions.length} sessions imported.`); }, 'Replace');
+            let data: AppData | null = null;
+            try { data = JSON.parse(importText) as AppData; } catch { /* reported below */ }
+            if (!data || typeof data !== 'object' || data.version !== 1 || !Array.isArray(data.sessions)) {
+              throw new Error('This text is not a StrengthMandem export. Paste the whole file from "Export all data (JSON)".');
+            }
+            const valid = data;
+            confirmMsg('Replace all data?', 'Current data on this device will be replaced by the import.', () => { importData(valid); setImportText(''); alertMsg('Imported', `${valid.sessions.length} sessions imported.`); }, 'Replace');
           } catch (e) {
             alertMsg('Import failed', e instanceof Error ? e.message : String(e));
           }

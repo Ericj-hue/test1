@@ -386,6 +386,12 @@ function Timeline({ time, duration, reps, trim, observations, onSeek }: { time: 
     <Pressable
       accessibilityRole="adjustable"
       accessibilityLabel="Video timeline"
+      accessibilityValue={{ min: 0, max: Math.round(d * 100) / 100, now: Math.round(time * 100) / 100, text: `${time.toFixed(2)} of ${d.toFixed(2)} seconds` }}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(d * 100) / 100}
+      aria-valuenow={Math.round(time * 100) / 100}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => onSeek(Math.min(d, Math.max(0, time + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       onPress={(e) => {
         const [tx] = tapPoint(e);

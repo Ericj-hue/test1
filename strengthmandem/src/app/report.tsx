@@ -56,7 +56,7 @@ export default function Report() {
         <Chips options={experiments.map((e) => ({ value: e.id, label: e.question.slice(0, 40) }))} selected={experimentId ? [experimentId] : []} onToggle={setExperimentId} />
       )}
       <Panel label="Preview">
-        <ScrollView horizontal>
+        <ScrollView horizontal focusable>
           <T v="mono" selectable style={{ color: color.textDim, fontSize: 11, lineHeight: 16 }}>{md}</T>
         </ScrollView>
       </Panel>

@@ -75,6 +75,31 @@ The migration was applied to a local Postgres 16 with a small stand-in for Supab
 9. A signed-in user can delete their own account.
 10. Deleting the account also removes their backup and coach grants.
 
+### Full test pass (production web build, 8 Dec 2026)
+
+Run against the production web build (`expo export -p web`), not the dev server.
+
+- **Every button on every screen.** An automated crawler opened all 29 screens with sample data and again as a new user. It checked each at 360 px and 1280 px wide, pressed every control one at a time on a fresh copy of the data, then pressed the controls that appeared next. It also filled every input with normal, zero, negative, non-numeric, empty, huge and decimal values. About 2,200 presses, no errors, no "NaN"/"undefined"/"Infinity" on screen, nothing off the edge of the screen.
+- **User journeys (95 checks, all pass).**
+  - Onboarding.
+  - Logging a session with sets, RPE and rep velocities.
+  - The squat estimated 1RM appears on the lift page (160 × 5 → Epley 187).
+  - Editing a session without creating a duplicate, and deleting it.
+  - All 16 calculators with bad inputs; 1RM, plates and DOTS against known answers.
+  - Experiments and custom exercises.
+  - Library search, including no results.
+  - Recovery logging, and programs from a template with "Start".
+  - Switching kg/lb (92.5 kg shows 203.9 lb).
+  - Export, invalid import, valid import.
+  - Video import and the analysis workspace.
+  - Assistant answers without a diagnosis.
+  - PDF report.
+  - Delete all data.
+- **Random testing.** About 3,000 random taps and typed values, many steps deep, from every screen. No app errors.
+- **Accessibility.** axe-core (WCAG 2 A and AA) on 24 screens: no violations after the fixes below. No colour-contrast problems.
+- **Static checks.** Typecheck, lint and 71 unit tests pass. `expo-doctor` passes 18 of 20 checks; the other 2 need Expo websites this test machine can't reach. `npm audit` reports 3 moderate issues, all in Expo's build tooling (not shipped in the app); the suggested fix would downgrade Expo. No secret keys in the code, the git history or the web build.
+- **Database security.** The 10 checks above were run again and all pass.
+
 ### Bugs found and fixed during testing
 
 - **Tap position on the web.** Taps on the video, the timeline and the charts used `locationX`, which react-native-web does not provide for presses. Bar-tracking points were saved as `NaN`. Fixed with a shared `tapPoint()` helper that measures against the pressed element, plus a guard against non-finite values.
@@ -84,6 +109,15 @@ The migration was applied to a local Postgres 16 with a small stand-in for Supab
 - **Web warnings** from the notifications library on every page. The web build now uses a version of the reminders code without that library.
 - **Chart ticks** collapsed to identical labels ("72, 72, 72") when values were close. Ticks now keep up to two decimals.
 - **Experiment difference** could show "-0.00". It now shows 0.00.
+- **Back and Save did nothing on a screen opened directly** (from a reminder notification, a web link or a reload), because there was no screen to go back to. They now go to a sensible screen.
+- **Invalid import** showed a raw parser error ("Unexpected token 'o'…"). It now says the text isn't a StrengthMandem export.
+- **Accessibility.**
+  - Selectable chips didn't tell screen readers whether they were selected.
+  - The video timeline slider didn't report its position and had no step actions.
+  - The Overview trend chart was a button inside a tappable card.
+  - Wide tables couldn't be scrolled with a keyboard.
+
+  All fixed.
 
 ## Feature status
 
