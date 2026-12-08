@@ -1,5 +1,6 @@
 import { useEventListener } from 'expo';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { goBack } from '@/components/nav';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
@@ -157,7 +158,7 @@ function Workspace({ a }: { a: VideoAnalysis }) {
     confirmMsg('Delete analysis?', 'The video and all marks will be removed from this device.', () => {
       deleteStoredVideo(a.uri);
       removeAnalysis(a.id);
-      router.back();
+      goBack('/analyze');
     });
 
   return (

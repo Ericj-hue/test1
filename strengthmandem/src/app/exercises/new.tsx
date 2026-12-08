@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { goBack } from '@/components/nav';
 import { useState } from 'react';
 
 import { Button, Field, Screen, Segmented } from '@/components/ui';
@@ -24,7 +24,7 @@ export default function NewExercise() {
         disabled={!name.trim()}
         onPress={() => {
           save({ id: uid('custom_'), name: name.trim(), group, equipment, primary: primary.split(',').map((s) => s.trim()).filter(Boolean), notes: notes.trim() || undefined });
-          router.back();
+          goBack('/exercises');
         }}
       />
     </Screen>

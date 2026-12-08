@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { goBack } from '@/components/nav';
 import { Alert, Platform, View } from 'react-native';
 
 import { Button, EmptyState, EstimateTag, Metric, MetricRow, Note, Panel, Row, Screen, T, Table } from '@/components/ui';
@@ -26,7 +27,7 @@ export default function SessionDetail() {
   const onDelete = () => {
     const go = () => {
       remove(session.id);
-      router.back();
+      goBack('/');
     };
     if (Platform.OS === 'web') {
       if (window.confirm('Delete this session? This cannot be undone.')) go();

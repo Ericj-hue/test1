@@ -1,4 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { goBack } from '@/components/nav';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 
@@ -66,7 +67,7 @@ export default function LogSession() {
       return;
     }
     save(cleaned);
-    router.back();
+    goBack('/');
   };
 
   return (
@@ -120,7 +121,7 @@ export default function LogSession() {
       <Field label="Notes" value={session.notes ?? ''} onChangeText={(notes) => update({ notes })} multiline placeholder="Sleep, cues, how it felt…" />
       <Button title="Save session" icon="check" onPress={onSave} />
       {!existing && session.exercises.length > 0 && (
-        <Button variant="ghost" title="Discard" onPress={() => confirm('Discard session?', 'Nothing will be saved.', () => router.back())} />
+        <Button variant="ghost" title="Discard" onPress={() => confirm('Discard session?', 'Nothing will be saved.', () => goBack('/'))} />
       )}
       <ExercisePicker visible={picker} onClose={() => setPicker(false)} onPick={(exerciseId) => update({ exercises: [...session.exercises, { id: uid('e_'), exerciseId, sets: [{ id: uid('x_'), weight: 0, reps: 5 }] }] })} />
     </Screen>

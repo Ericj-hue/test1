@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { goBack } from '@/components/nav';
 
 import { ScatterChart } from '@/components/charts';
 import { Badge, Button, EmptyState, Field, ListRow, Metric, MetricRow, Note, Panel, Row, Screen, T, Table } from '@/components/ui';
@@ -71,7 +72,7 @@ export default function ExperimentDetail() {
         </Row>
       </Panel>
       <Note tone="limit">An observed difference is not proof that the change caused it.</Note>
-      <Button variant="danger" title="Delete experiment" onPress={() => confirmMsg('Delete experiment?', 'Sessions are kept but untagged.', () => { remove(exp.id); router.back(); })} />
+      <Button variant="danger" title="Delete experiment" onPress={() => confirmMsg('Delete experiment?', 'Sessions are kept but untagged.', () => { remove(exp.id); goBack('/experiments'); })} />
     </Screen>
   );
 }

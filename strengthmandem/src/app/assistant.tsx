@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { goBack } from '@/components/nav';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
@@ -30,7 +30,7 @@ export default function Assistant() {
   };
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen label="AI Strength Scientist" title="Ask about your data" right={<IconButton icon="close" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />}>
+      <Screen label="AI Strength Scientist" title="Ask about your data" right={<IconButton icon="close" label="Close" onPress={() => goBack()} />}>
         <Note tone="limit">{`Analyses run on this device using only your saved data (${sessions.length} sessions, ${analyses.length} videos). It never invents measurements and does not diagnose injuries. A language-model integration is not configured.`}</Note>
         <Field label="Question" value={q} onChangeText={setQ} placeholder="e.g. Why did my deadlift velocity decrease?" onSubmitEditing={() => submit(q)} returnKeyType="send" />
         <Button title="Analyze" icon="spark" disabled={!q.trim()} onPress={() => submit(q)} />

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { goBack } from '@/components/nav';
 
 import { LineChart } from '@/components/charts';
 import { Badge, Button, EmptyState, ListRow, Metric, MetricRow, Note, Panel, Row, Screen, T } from '@/components/ui';
@@ -61,7 +62,7 @@ export default function ExerciseDetail() {
         <LineChart height={140} yUnit={u.unit} series={[{ name: 'e1RM', points: hist.map((p) => ({ x: new Date(p.date).getTime(), y: u.fromKg(p.e1rm) })) }]} empty="Log this exercise to build its history." />
       </Panel>
       <Note tone="limit">General coaching information, not an individual prescription or medical advice.</Note>
-      {e.custom && <Button variant="danger" title="Delete custom exercise" onPress={() => confirmMsg('Delete exercise?', 'Logged sets keep their data but will show as unknown exercise.', () => { deleteCustom(e.id); router.back(); })} />}
+      {e.custom && <Button variant="danger" title="Delete custom exercise" onPress={() => confirmMsg('Delete exercise?', 'Logged sets keep their data but will show as unknown exercise.', () => { deleteCustom(e.id); goBack('/exercises'); })} />}
     </Screen>
   );
 }

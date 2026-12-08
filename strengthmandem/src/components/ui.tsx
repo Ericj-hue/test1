@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { goBack } from './nav';
 import { useState, type ReactNode } from 'react';
 import {
   Pressable,
@@ -78,7 +78,7 @@ export function Screen({
   const header = (title || back || right) && (
     <View style={styles.header}>
       {back && (
-        <IconButton icon="back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <IconButton icon="back" label="Back" onPress={() => goBack()} />
       )}
       <View style={{ flex: 1 }}>
         {label ? <T v="label" style={{ color: color.cyan }}>{label}</T> : null}
