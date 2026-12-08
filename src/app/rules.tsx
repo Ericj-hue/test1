@@ -18,6 +18,7 @@ const TOPICS: Topic[] = [
     points: [
       'Tap any ball to add its points to the player at the table: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7.',
       'Any order, as many times as you like. The app does not count the reds down or check the order.',
+      'A foul: tap 4, 5, 6 or 7. Every other player gets the points, and the next player comes to the table.',
       'Tap "Finish frame" when the frame is over: the player with the most points wins it. If the scores are level, choose the winner.',
     ],
   },

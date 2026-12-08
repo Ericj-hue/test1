@@ -41,7 +41,7 @@ export function frameHistory(matchConfig: MatchConfig, frame: FrameRecord): Hist
     } else if (event.type === 'freeBallPot') {
       entries.push({ ...base, kind: 'freeBall', ball: event.nominated, points: freeBallValue(state), recipientIds: [], manual: false });
     } else if (event.type === 'foul') {
-      const recipientIds = foulRecipients(state, config, event.recipientId);
+      const recipientIds = foulRecipients(state, config, event.recipientId, event.toAll === true);
       entries.push({ ...base, kind: 'foul', ball: event.ballInvolved, points: event.penalty, recipientIds, manual: false });
     }
     try {

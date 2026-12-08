@@ -217,7 +217,7 @@ export function playFixture(
       players: [a, b].map((p) => ({ name: p.name, profileId: profileId(p) })),
       bestOf: tournament.bestOf,
       totalReds: tournament.totalReds,
-      foulDistribution: 'next',
+      foulDistribution: 'all',
     },
     now,
     makeId,

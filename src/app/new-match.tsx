@@ -9,7 +9,7 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Card, Chip, SectionTitle, Segmented, Stepper } from '@/components/ui/Controls';
 import { Screen } from '@/components/ui/Screen';
 import { MATCH_FORMATS, MAX_FRAMES, MAX_PLAYERS, MIN_PLAYERS } from '@/engine';
-import { app, MAX_NAME_LENGTH, useApp, type NewMatchInput } from '@/store';
+import { app, MAX_NAME_LENGTH, useApp } from '@/store';
 import { radius, space, tabular, useTheme } from '@/theme';
 
 interface Entry {
@@ -17,13 +17,6 @@ interface Entry {
   name: string;
 }
 
-type Distribution = NewMatchInput['foulDistribution'];
-
-const DISTRIBUTION_HELP: Record<Distribution, string> = {
-  next: 'Penalty points go to the next player in the rotation.',
-  all: 'Every other player receives the penalty points.',
-  manual: 'You choose who receives the points each time a foul is recorded.',
-};
 
 let nextKey = 1;
 const blank = (name = ''): Entry => ({ key: nextKey++, name });
@@ -44,7 +37,6 @@ export default function NewMatchScreen() {
   const [custom, setCustom] = useState(() => !MATCH_FORMATS.includes((lastSetup?.bestOf ?? 1) as (typeof MATCH_FORMATS)[number]));
   // The reds are set on the scoring screen (tap REDS); a new match starts like the last table.
   const totalReds = lastSetup?.totalReds ?? 15;
-  const [distribution, setDistribution] = useState<Distribution>(lastSetup?.foulDistribution ?? 'next');
   const [error, setError] = useState<string | null>(null);
 
   const count = entries.length;
@@ -87,7 +79,8 @@ export default function NewMatchScreen() {
       players: entries.map((e, index) => ({ name: e.name.trim() || `Player ${index + 1}`, profileId: null })),
       bestOf,
       totalReds,
-      foulDistribution: distribution,
+      // Foul points always go to every other player.
+      foulDistribution: 'all',
     });
     if (!result.ok) {
       setError(result.error);
@@ -216,25 +209,6 @@ export default function NewMatchScreen() {
           {lengthHelp}
         </AppText>
       </View>
-
-      {multiplayer ? (
-        <View style={styles.section}>
-          <SectionTitle>Foul points go to</SectionTitle>
-          <Segmented
-            label="Foul points go to"
-            value={distribution}
-            onChange={setDistribution}
-            options={[
-              { value: 'next', label: 'Next player' },
-              { value: 'all', label: 'All others' },
-              { value: 'manual', label: 'I choose' },
-            ]}
-          />
-          <AppText variant="caption" tone="muted">
-            {DISTRIBUTION_HELP[distribution]}
-          </AppText>
-        </View>
-      ) : null}
     </Screen>
   );
 }

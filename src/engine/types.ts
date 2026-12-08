@@ -99,6 +99,8 @@ export interface FoulEvent extends EventBase {
   after: AfterFoul;
   /** Receiving player when the match uses manual foul distribution. */
   recipientId: string | null;
+  /** One-tap foul (4-7 buttons): every player except the one who fouled gets the points. */
+  toAll?: boolean;
 }
 
 export interface AdjustScoreEvent extends EventBase {

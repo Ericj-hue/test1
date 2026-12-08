@@ -121,6 +121,35 @@ describe('free scoring', () => {
   });
 });
 
+describe('one-tap fouls (4, 5, 6, 7)', () => {
+  const tap = (penalty: number): FrameEvent => foul(penalty, { after: 'next', toAll: true });
+
+  it('give the points to every other player and bring in the next player, for any number of players', () => {
+    for (const count of [2, 3, 4, 8]) {
+      const c = makeConfig(count, { foulDistribution: 'next' }); // the old setting no longer matters
+      let state = run(c, [byHand('red'), tap(5)]);
+      const ids = c.players.map((p) => p.id);
+      expect(state.strikerId).toBe('p2');
+      expect(points(state, 'p1')).toBe(1);
+      for (const id of ids.slice(1)) expect(points(state, id)).toBe(5);
+      state = reduceFrame(state, tap(4), c);
+      expect(state.strikerId).toBe(count === 2 ? 'p1' : 'p3');
+      expect(points(state, 'p1')).toBe(1 + 4);
+      expect(points(state, 'p2')).toBe(5);
+    }
+  });
+
+  it('appear in the history with everyone who received the points, and can be removed', () => {
+    const c = makeConfig(3);
+    let match = createMatch('m', c, 0);
+    match = recordEvent(match, tap(7), 1000);
+    expect(matchHistory(c, match.frames)[0]).toMatchObject({ kind: 'foul', points: 7, playerId: 'p1', recipientIds: ['p2', 'p3'] });
+    const removed = removeLastShot(match, 2000);
+    expect(liveState(removed)!.stats.p2.points).toBe(0);
+    expect(liveState(removed)!.strikerId).toBe('p1');
+  });
+});
+
 describe('shot history', () => {
   it('lists every ball and foul with the player, points and time, newest first', () => {
     let match = createMatch('m', cfg, 0);

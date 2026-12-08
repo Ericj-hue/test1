@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Celebration, type CelebrationInfo } from '@/components/fx/Celebration';
 import { ballPadHeight, BallPad } from '@/components/game/BallPad';
-import { FoulSheet, type FoulPreset } from '@/components/game/FoulSheet';
 import { FrameSummary, RespotPrompt } from '@/components/game/FrameOverlays';
 import {
   CorrectSheet,
@@ -22,6 +21,7 @@ import { ShotHistory } from '@/components/game/ShotHistory';
 import { Table3D, tableHeight } from '@/components/game/Table3D';
 import { Scoreboard, scoreboardHeight } from '@/components/game/Scoreboard';
 import { TablePanel } from '@/components/game/TablePanel';
+import { AppText } from '@/components/ui/AppText';
 import { Button, IconButton } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Controls';
 import { useConfirm } from '@/components/ui/Dialog';
@@ -35,6 +35,7 @@ import {
   describeEvent,
   formatLabel,
   leadersOf,
+  minimumFoulPenalty,
   freeBallValue,
   liveState,
   matchStanding,
@@ -47,14 +48,10 @@ import { feedback } from '@/services/feedback';
 import { app, appStore, useApp } from '@/store';
 import { MAX_CONTENT_WIDTH, space } from '@/theme';
 
-type SheetName = 'menu' | 'foul' | 'correct' | 'endFrame' | 'striker' | 'freeBall' | 'stats';
+type SheetName = 'menu' | 'correct' | 'endFrame' | 'striker' | 'freeBall' | 'stats';
 
-const FOUL_LABELS = {
-  opponent: '',
-  next: 'Fouls to the next player',
-  all: 'Fouls to all other players',
-  manual: 'Foul points chosen each time',
-} as const;
+/** Height of the row of foul buttons. */
+const FOUL_ROW = 56;
 
 export default function GameRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -105,7 +102,6 @@ function Game({ match }: { match: Match }) {
   const window = useWindowDimensions();
   const keepAwake = useApp((state) => state.settings.keepAwake);
   const [sheet, setSheet] = useState<SheetName | null>(null);
-  const [foulPreset, setFoulPreset] = useState<FoulPreset | null>(null);
   const [boardSpace, setBoardSpace] = useState<number | null>(null);
   // The scoring area fills the screen; the shot history is below it.
   const [viewport, setViewport] = useState<number | null>(null);
@@ -133,7 +129,7 @@ function Game({ match }: { match: Match }) {
 
   // Use the big two-row ball pad whenever the whole scoreboard still fits above it.
   const available = window.height - insets.top - insets.bottom;
-  const fixedHeight = 52 + 132 + 44 + 60 + space.md * 5;
+  const fixedHeight = 52 + 132 + 44 + 60 + FOUL_ROW + space.md * 6;
   const compact = available - fixedHeight - ballPadHeight(contentWidth, false) < scoreboardHeight(playerCount);
 
   const strikerName = playerName(config, state.strikerId);
@@ -188,10 +184,20 @@ function Game({ match }: { match: Match }) {
     return true;
   };
 
-  const openFoul = (preset: FoulPreset | null = null) => {
-    setFoulPreset(preset);
-    setSheet('foul');
-  };
+  /** One tap: the foul points go to every other player and the next player comes in. */
+  const quickFoul = (penalty: number) =>
+    record({
+      type: 'foul',
+      kind: 'other',
+      penalty,
+      ballInvolved: null,
+      declaredOn: null,
+      redsLost: 0,
+      freeBall: false,
+      after: 'next',
+      recipientId: null,
+      toAll: true,
+    });
 
   /** Ends the frame: the player with the most points wins it. */
   const finishFrame = async () => {
@@ -311,7 +317,7 @@ function Game({ match }: { match: Match }) {
   const title = config.bestOf > 1 ? `Frame ${frame.number} of ${config.bestOf}` : 'Single frame';
   const subtitle =
     playerCount > 2
-      ? FOUL_LABELS[config.foulDistribution]
+      ? 'Fouls to all other players'
       : config.bestOf > 1
         ? `${formatLabel(config.bestOf)} · first to ${standing.target}`
         : 'Standard rules';
@@ -402,16 +408,26 @@ function Game({ match }: { match: Match }) {
               accessibilityHint="The player missed or played safe"
               testID="end-turn"
             />
-            <Button
-              label="Foul"
-              icon="alert"
-              size="lg"
-              variant="danger"
-              onPress={() => openFoul()}
-              disabled={!inPlay}
-              style={styles.side}
-              testID="foul"
-            />
+          </View>
+
+          <View style={[styles.fouls, { width: contentWidth }]} accessibilityLabel="Foul">
+            <AppText variant="label" tone="muted" style={styles.foulLabel}>
+              Foul
+            </AppText>
+            {[4, 5, 6, 7].map((penalty) => (
+              <Button
+                key={penalty}
+                label={String(penalty)}
+                size="lg"
+                variant="danger"
+                onPress={() => quickFoul(penalty)}
+                // A match saved in the colours may need a higher minimum.
+                disabled={!inPlay || penalty < minimumFoulPenalty(state)}
+                accessibilityHint={`Foul: ${penalty} points to the other players, next player comes in`}
+                style={styles.foul}
+                testID={`foul-${penalty}`}
+              />
+            ))}
           </View>
         </View>
       </View>
@@ -422,16 +438,6 @@ function Game({ match }: { match: Match }) {
 
       <Celebration info={party} onDone={endParty} />
       <MenuSheet visible={sheet === 'menu'} config={config} state={state} onClose={() => setSheet(null)} onAction={onMenu} />
-      <FoulSheet
-        visible={sheet === 'foul'}
-        config={config}
-        state={state}
-        preset={foulPreset}
-        onClose={() => setSheet(null)}
-        onSubmit={(event) => {
-          if (record(event)) setSheet(null);
-        }}
-      />
       <CorrectSheet
         visible={sheet === 'correct'}
         config={config}
@@ -504,4 +510,7 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   table: { marginTop: space.sm },
   main: { flex: 1.4 },
+  fouls: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: FOUL_ROW },
+  foulLabel: { width: 44 },
+  foul: { flex: 1 },
 });

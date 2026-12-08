@@ -6,7 +6,7 @@ Date: 17 November 2026 · Expo SDK 58 · React Native 0.88
 
 | Check | Result |
 | --- | --- |
-| Automated tests (`npm test`) | **266 passed, 0 failed** (15 test files) |
+| Automated tests (`npm test`) | **268 passed, 0 failed** (15 test files) |
 | Type check (`npm run typecheck`) | Clean |
 | Lint (`npm run lint`) | Clean |
 | Expo project health (`npx expo-doctor`) | 20 of 20 checks passed |
@@ -68,7 +68,7 @@ Performed against the running app:
 - Start a match with default names; pot red, black, red, blue: score 14, break trail correct,
   reds 13, 131 remaining.
 - Tap a colour while a red is on: refused, with an offer to record a foul.
-- Foul sheet: red on + blue hit first gives 5; awarded to the opponent, turn passes, break resets.
+- (Earlier version: the foul sheet has since been replaced by one-tap 4/5/6/7 foul buttons.)
 - Reload the page mid-frame and open the match address directly: match restored exactly.
 - Play to the final black (break of 116 shown), pot it: frame summary, then match result page.
 - Result page figures match the play (137 v 13, break 123, pots, fouls, penalty points).

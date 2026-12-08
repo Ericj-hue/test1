@@ -6,21 +6,17 @@ from a single codebase that also produces an installable web app.
 
 - **Two players** use the official international rules (15 reds, 147 on the table).
 - **Free scoring:** tap any ball to add its points to the player at the table, in any order and as often as you like (no countdown of reds). Tap **Finish frame** to give the frame to the higher score.
-- **Three to ten players** use rotation play with a choice of house rules for foul points.
+- **One-tap fouls:** tap 4, 5, 6 or 7. Every other player gets the points and the next player comes to the table.
+- **Three to ten players** use rotation play.
 
 ## Features
 
 **Scoring**
-- Tap the ball that was potted. Only balls that are legally "on" can be scored; the app tracks
-  red/colour alternation, the free colour after the last red, and the yellow-to-black clearance.
+- Tap any ball, in any order and as often as you like, to add its points to the player at the table.
 - Live scores, current break (with a trail of the balls potted), highest break, fouls per player,
-  reds remaining, points remaining, ball on, lead, and "snookers required".
-- Several reds in one shot ("+1 red, same shot").
-- Fouls: choose what happened and the ball involved and the penalty (4 to 7) is worked out from
-  the ball on and the highest ball involved. It can be overridden by hand.
-- After a foul: same player stays (default), next player, or "foul and a miss" (balls replaced, replay).
-- Free ball, with a choice of the nominated ball. Breaks above 147 (up to 155) are supported.
-- Reds potted on a foul stay down; colours are re-spotted.
+  who is playing and the lead. **Finish frame** gives the frame to the higher score.
+- Shot-by-shot history with the time of every ball and foul, and **Remove last entry**.
+- Fouls: one tap on 4, 5, 6 or 7. The points go to every other player and the next player comes in.
 - Final black: a pot or a foul ends the frame. Level scores give a **re-spotted black** with a coin toss.
 - 147 maximum, century and 50+ breaks are recognised and celebrated.
 - Undo (step by step, back to the break-off), manual score/reds correction, change the player at
@@ -30,7 +26,6 @@ from a single codebase that also produces an installable web app.
 - Single frame, best of 3, 5, 7, 9, or any number of frames up to 99. Optional 10-red and 6-red frames.
 - Live frame clock (tap to pause); each frame's time, total and average shown in the results.
 - Frames won, automatic match winner, break-off rotating each frame, summary after every frame.
-- Multiplayer foul points: to the next player (default), to all other players, or chosen each time.
 
 **Premium experience**
 - Photorealistic balls, table and club scenes, rendered by `scripts/render-scenes.mjs` (a path tracer, no
@@ -156,7 +151,7 @@ npm run typecheck
 npm run lint
 ```
 
-`npm test` runs 266 automated tests of the rules engine and the save/resume layer.
+`npm test` runs 268 automated tests of the rules engine and the save/resume layer.
 See [TESTING.md](TESTING.md) for what is covered and the results.
 
 ## Project structure

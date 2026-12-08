@@ -117,9 +117,12 @@ export function foulRecipients(
   state: FrameState,
   config: MatchConfig,
   recipientId: string | null = null,
+  toAll = false,
 ): string[] {
   const offender = state.strikerId;
   const others = config.players.map((p) => p.id).filter((id) => id !== offender);
+  // Everyone else still in the frame (in a re-spotted-black tie-break, only the other contenders).
+  if (toAll) return others.filter((id) => state.eligibleIds.includes(id));
   if (config.mode === 'standard' || config.foulDistribution === 'opponent') {
     return others.slice(0, 1);
   }
@@ -243,7 +246,7 @@ function validateFoul(state: FrameState, event: FoulEvent, config: MatchConfig):
   if (event.after !== 'next' && event.after !== 'playAgain' && event.after !== 'replace') {
     return 'Unknown option after the foul.';
   }
-  if (foulRecipients(state, config, event.recipientId).length === 0) {
+  if (foulRecipients(state, config, event.recipientId, event.toAll === true).length === 0) {
     return 'Choose which player receives the foul points.';
   }
   return null;
@@ -470,7 +473,7 @@ function applyEvent(state: FrameState, event: FrameEvent, config: MatchConfig): 
 
     case 'foul': {
       const offender = s.strikerId;
-      const recipients = foulRecipients(state, config, event.recipientId);
+      const recipients = foulRecipients(state, config, event.recipientId, event.toAll === true);
       const offenderStats = s.stats[offender];
       offenderStats.foulsCommitted += 1;
       offenderStats.foulPointsConceded += event.penalty * recipients.length;
